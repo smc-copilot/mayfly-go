@@ -319,6 +319,7 @@ export default {
         observationId: 'Observation ID',
         obsType: 'Type',
         latency: 'Latency',
+        observationTokenScope: 'Raw counts for this observation only; not cumulative usage or billing.',
         traceTokens: 'Tokens (in/out)',
         unknownMetric: 'Unknown',
         orphanNode: 'Parent missing',

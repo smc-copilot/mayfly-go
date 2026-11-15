@@ -116,7 +116,8 @@
                                 {{ activeObs.latencyMs == null ? $t('octop.unknownMetric') : `${activeObs.latencyMs}ms` }}
                             </el-descriptions-item>
                             <el-descriptions-item :label="$t('octop.traceTokens')">
-                                {{ tokenText(activeObs) }}
+                                <span data-testid="observation-token-values">{{ tokenText(activeObs) }}</span>
+                                <div class="text-xs text-gray-500">{{ $t('octop.observationTokenScope') }}</div>
                             </el-descriptions-item>
                             <el-descriptions-item v-if="activeObs.orphan" :label="$t('octop.orphanNode')">
                                 {{ $t('octop.parentMissing') }}
@@ -204,6 +205,6 @@ const obsTree = computed(() => {
 });
 const tokenText = (observation: BizObservation) => {
     if (observation.inputTokens == null && observation.outputTokens == null) return t('octop.unknownMetric');
-    return `${observation.inputTokens ?? '?'} / ${observation.outputTokens ?? '?'}`;
+    return `${observation.inputTokens ?? t('octop.unknownMetric')} / ${observation.outputTokens ?? t('octop.unknownMetric')}`;
 };
 </script>

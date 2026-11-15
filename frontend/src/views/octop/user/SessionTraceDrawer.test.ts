@@ -155,6 +155,17 @@ describe('SessionTraceDrawer read status', () => {
 });
 
 describe('SessionTraceDrawer pagination', () => {
+    it('shows per-node raw token values, unknowns and zero across pages', async () => {
+        api.traces.request.mockResolvedValue(page([{ traceId: 'trace-a' }]));
+        api.observations.request.mockResolvedValueOnce(page([{ ...observation('obs-a'), inputTokens: 0, outputTokens: null }], { hasMore: true, nextCursor: 'node-next' })).mockResolvedValueOnce(page([{ ...observation('obs-b'), inputTokens: null, outputTokens: null }]));
+        const wrapper = await openDrawer(); await wrapper.get('[data-observation="obs-a"]').trigger('click');
+        expect(wrapper.get('[data-testid="observation-token-values"]').text()).toBe('0 / octop.unknownMetric');
+        expect(wrapper.text()).toContain('octop.observationTokenScope');
+        await clickButton(wrapper, 'octop.loadMoreObservations'); await wrapper.get('[data-observation="obs-b"]').trigger('click');
+        expect(wrapper.get('[data-testid="observation-token-values"]').text()).toBe('octop.unknownMetric');
+        expect(api.observations.request.mock.calls[1][0]).toMatchObject({ cursor: 'node-next' });
+    });
+
     it('passes the trace cursor and the original window and deduplicates trace IDs', async () => {
         api.traces.request
             .mockResolvedValueOnce(page([{ traceId: 'trace-a' }], {

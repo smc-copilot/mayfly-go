@@ -43,6 +43,7 @@
 
 <script lang="ts" setup>
 import { computed, watch, ref, useTemplateRef, type PropType } from 'vue';
+import type { FormInstance } from 'element-plus';
 import { useI18n } from 'vue-i18n';
 import { cloneNodeProperties } from './nodeProps';
 import DrawerHeader from '@/components/drawer-header/DrawerHeader.vue';
@@ -80,7 +81,7 @@ const props = defineProps({
     },
 });
 
-const propSettingFormRef = useTemplateRef('propSettingFormRef');
+const propSettingFormRef = useTemplateRef<FormInstance>('propSettingFormRef');
 const formItemsRef = useTemplateRef<{ confirm?: () => void } | null>('formItemsRef');
 
 /** 节点属性抽屉的标题：由画布组件调用，调用方通常不传，缺省也要能自解释 */

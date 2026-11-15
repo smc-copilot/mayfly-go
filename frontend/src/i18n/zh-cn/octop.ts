@@ -319,6 +319,7 @@ export default {
         observationId: 'Observation ID',
         obsType: '节点类型',
         latency: '耗时',
+        observationTokenScope: '仅显示此节点的原始计数，并非累计用量或账单。',
         traceTokens: 'Token（输入/输出）',
         unknownMetric: '未知',
         orphanNode: '父节点未取得',

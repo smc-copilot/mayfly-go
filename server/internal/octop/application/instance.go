@@ -51,6 +51,18 @@ type instanceAppImpl struct {
 	checkpointRepo   repository.Checkpoint    `inject:"T"`
 	appRepo          repository.CasdoorApp    `inject:"T"`
 	runRepo          repository.CollectorRun  `inject:"T"`
+	projection       OctopProjection          `inject:"T"`
+	metricFence      MetricFence              `inject:"T"`
+}
+
+type MetricFence interface {
+	Advance(context.Context, uint64) error
+	CommitSample(context.Context, *entity.OctopInstance, *entity.OctopMetricSample) error
+}
+
+// OctopProjection keeps the local application catalog aligned with Octop registrations.
+type OctopProjection interface {
+	SyncOctop(context.Context, *entity.OctopInstance) error
 }
 
 var _ Instance = (*instanceAppImpl)(nil)
@@ -84,7 +96,18 @@ func (a *instanceAppImpl) SaveInstance(ctx context.Context, inst *entity.OctopIn
 		}
 		inst.Code = old.Code
 	}
-	return a.Save(ctx, inst)
+	if a.projection == nil || a.metricFence == nil {
+		return errorx.NewBiz("application catalog projection unavailable")
+	}
+	return base.Tx(ctx, func(txCtx context.Context) error {
+		if err := a.Save(txCtx, inst); err != nil {
+			return err
+		}
+		if err := a.metricFence.Advance(txCtx, inst.Id); err != nil {
+			return err
+		}
+		return a.projection.SyncOctop(txCtx, inst)
+	})
 }
 
 func (a *instanceAppImpl) DeleteInstance(ctx context.Context, id uint64) error {
@@ -276,7 +299,18 @@ func (a *instanceAppImpl) BindCasdoorApp(ctx context.Context, instanceId, appSna
 	} else {
 		inst.CasdoorAppSnapshotId = 0
 	}
-	return a.UpdateById(ctx, inst)
+	if a.projection == nil || a.metricFence == nil {
+		return errorx.NewBiz("application catalog projection unavailable")
+	}
+	return base.Tx(ctx, func(txCtx context.Context) error {
+		if err := a.UpdateById(txCtx, inst); err != nil {
+			return err
+		}
+		if err := a.metricFence.Advance(txCtx, inst.Id); err != nil {
+			return err
+		}
+		return a.projection.SyncOctop(txCtx, inst)
+	})
 }
 
 func (a *instanceAppImpl) toOverview(ctx context.Context, inst *entity.OctopInstance) *dto.InstanceOverview {
@@ -403,9 +437,9 @@ func parseInt64(s string) int64 {
 	return n
 }
 
-func ptrInt8(v int8) *int8       { return &v }
-func ptrF64(v float64) *float64  { return &v }
-func ptrI64(v int64) *int64      { return &v }
+func ptrInt8(v int8) *int8      { return &v }
+func ptrF64(v float64) *float64 { return &v }
+func ptrI64(v int64) *int64     { return &v }
 
 func logCollectErr(inst *entity.OctopInstance, err error) {
 	if err == nil {

@@ -14,8 +14,10 @@ import (
 type OctopMetricSample struct {
 	model.ModelNLD
 
-	InstanceId  uint64    `json:"instanceId" gorm:"not null;index:idx_octop_metric_inst_time"`
-	CollectedAt time.Time `json:"collectedAt" gorm:"not null;index:idx_octop_metric_inst_time"`
+	InstanceId      uint64    `json:"instanceId" gorm:"not null;index:idx_octop_metric_inst_time"`
+	SourceMachineID uint64    `json:"-" gorm:"not null;default:0"`
+	SourceRevision  uint64    `json:"-" gorm:"not null;default:0"`
+	CollectedAt     time.Time `json:"collectedAt" gorm:"not null;index:idx_octop_metric_inst_time"`
 
 	HostOnline     *int8    `json:"hostOnline"`
 	HostCpu        *float64 `json:"hostCpu"`

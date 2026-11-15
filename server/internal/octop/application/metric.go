@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -57,15 +58,15 @@ func (a *instanceAppImpl) CollectOne(ctx context.Context, inst *entity.OctopInst
 	status, reason := aggregateHealth(inst, facts)
 	sample.HealthStatus = status
 	sample.HealthReason = reason
-	if err := a.metricRepo.Insert(ctx, sample); err != nil {
-		return err
+	if a.metricFence == nil {
+		return errors.New("metric source fencing unavailable")
 	}
 	inst.LastHealthStatus = status
 	inst.LastHealthReason = reason
 	inst.LastCollectAt = &now
 	inst.LastCollectError = sample.CollectError
 	inst.ConsecutiveHttpFails = facts.httpFails
-	return a.UpdateById(ctx, inst)
+	return a.metricFence.CommitSample(ctx, inst, sample)
 }
 
 func (a *instanceAppImpl) fillHost(ctx context.Context, inst *entity.OctopInstance, sample *entity.OctopMetricSample, facts *probeFacts) error {

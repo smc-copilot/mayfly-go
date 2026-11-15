@@ -1,0 +1,12 @@
+Server-only environment variable, intentionally without actual keys:
+MAYFLY_APPOPS_PARAMETER_KEYS={"currentVersion":"v2","keys":{"v1":"<previous-base64-key>","v2":"<current-base64-key>"}}
+
+Each placeholder must be replaced via a protected configuration source with a
+separately generated base64-encoded 32-byte key. The value is a secret. Leaving
+the variable unset keeps the parameter codec unavailable. Execution remains disabled.
+
+Optional server-owned pinned Flow policy configuration (no actual definition):
+MAYFLY_APPOPS_FLOW_POLICIES={"policies":[{"name":"<trusted-policy>","version":"<version>","procDefId":0,"definitionDigest":"<sha256-of-exact-flow-definition>"}]}
+
+Use a real server-side definition ID and verified digest from a protected
+configuration source; the zero ID and placeholder above are deliberately invalid.

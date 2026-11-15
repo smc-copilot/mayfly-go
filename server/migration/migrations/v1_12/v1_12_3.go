@@ -2,9 +2,11 @@ package v112
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
+	appopsentity "mayfly-go/internal/appops/domain/entity"
 	casdoorentity "mayfly-go/internal/casdoor/domain/entity"
 	dbentity "mayfly-go/internal/db/domain/entity"
 	octopentity "mayfly-go/internal/octop/domain/entity"
@@ -13,6 +15,72 @@ import (
 	"github.com/go-gormigrate/gormigrate/v2"
 	"gorm.io/gorm"
 )
+
+// Existing safety-critical tables must have all expected columns and unique
+// constraints; do not silently mark a partially-created table as migrated.
+func validateAppopsCriticalTable(tx *gorm.DB, table any, allowedMissing ...string) error {
+	stmt := &gorm.Statement{DB: tx}
+	if err := stmt.Parse(table); err != nil {
+		return err
+	}
+	for _, column := range stmt.Schema.DBNames {
+		if slices.Contains(allowedMissing, column) {
+			continue
+		}
+		if !tx.Migrator().HasColumn(table, column) {
+			return fmt.Errorf("appops table %s missing column %s", stmt.Table, column)
+		}
+	}
+	indexes, err := tx.Migrator().GetIndexes(table)
+	if err != nil {
+		return err
+	}
+	for _, expected := range stmt.Schema.ParseIndexes() {
+		if expected.Class != "UNIQUE" {
+			continue
+		}
+		columns := make([]string, 0, len(expected.Fields))
+		for _, f := range expected.Fields {
+			columns = append(columns, f.DBName)
+		}
+		found := false
+		for _, actual := range indexes {
+			unique, ok := actual.Unique()
+			if actual.Name() == expected.Name && ok && unique && slices.Equal(actual.Columns(), columns) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return fmt.Errorf("appops table %s missing unique index %s", stmt.Table, expected.Name)
+		}
+		if tx.Dialector.Name() == "sqlite" {
+			var rows []struct{ Partial int }
+			if err := tx.Raw("SELECT partial FROM pragma_index_list(?) WHERE name = ?", stmt.Table, expected.Name).Scan(&rows).Error; err != nil {
+				return err
+			}
+			if len(rows) != 1 || rows[0].Partial != 0 {
+				return fmt.Errorf("appops table %s has partial unique index %s", stmt.Table, expected.Name)
+			}
+		}
+	}
+	return nil
+}
+
+func migrateAppopsCriticalTables(tx *gorm.DB, tables []any) error {
+	for _, table := range tables {
+		if tx.Migrator().HasTable(table) {
+			if err := validateAppopsCriticalTable(tx, table); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := tx.Migrator().CreateTable(table); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // V1_12_3 v1.12.3 批次迁移。
 //
@@ -293,6 +361,566 @@ func v1123() []*gormigrate.Migration {
 				return tx.AutoMigrate(&casdoorentity.Service{}, &casdoorentity.ManagementCredential{}, &casdoorentity.ServiceOrganization{}, &casdoorentity.ServiceScope{}, &casdoorentity.Connection{})
 			},
 			Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-appops-registry",
+			Migrate: func(tx *gorm.DB) error {
+				if err := tx.AutoMigrate(&appopsentity.AppDefinition{}); err != nil {
+					return err
+				}
+				return tx.Where("code = ?", "octop").FirstOrCreate(&appopsentity.AppDefinition{Code: "octop", Name: "Octop", Status: "active"}).Error
+			},
+			Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-appops-resources",
+			Migrate: func(tx *gorm.DB) error {
+				resources := []migrationx.ResourceDef{
+					migrationx.Resource(1750020001, 0, "Appops01/", 1, "appops.catalog", "/appops", 50000000, `{"icon":"Monitor","routeName":"Appops"}`),
+					migrationx.Resource(1750020002, 1750020001, "Appops01/Catalog1/", 1, "appops.catalog", "catalog", 10000000, `{"routeName":"appopsCatalog"}`),
+					migrationx.Resource(1750020003, 1750020001, "Appops01/Instances/", 1, "appops.instances", "instances", 20000000, `{"routeName":"appopsInstances"}`),
+					migrationx.Resource(1750020004, 1750020001, "Appops01/Read0001/", 2, "appops.catalog", "appops:read", 30000000, ""),
+					migrationx.Resource(1750020005, 1750020001, "Appops01/Manage01/", 2, "appops.catalog", "appops:manage", 40000000, ""),
+				}
+				for _, resource := range resources {
+					var existing []struct {
+						ID   int64
+						Code string
+					}
+					query := tx.Table("t_sys_resource").Select("id, code").Where("id = ?", resource.Id)
+					if resource.Typ == 2 {
+						query = tx.Table("t_sys_resource").Select("id, code").Where("id = ? OR (type = ? AND code = ?)", resource.Id, resource.Typ, resource.Code)
+					}
+					if err := query.Find(&existing).Error; err != nil {
+						return err
+					}
+					for _, row := range existing {
+						if row.ID != resource.Id || row.Code != resource.Code {
+							return fmt.Errorf("appops resource identity conflict for %s", resource.Code)
+						}
+					}
+					if err := migrationx.InsertResource(tx, resource); err != nil {
+						return err
+					}
+				}
+				return nil
+			},
+			Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-appops-instances",
+			Migrate: func(tx *gorm.DB) error {
+				if err := tx.AutoMigrate(&appopsentity.AppInstance{}); err != nil {
+					return err
+				}
+				var definition appopsentity.AppDefinition
+				if err := tx.Where("code = ?", "octop").First(&definition).Error; err != nil {
+					return err
+				}
+				var legacy []octopentity.OctopInstance
+				if err := tx.Where("is_deleted = ?", 0).Find(&legacy).Error; err != nil {
+					return err
+				}
+				for _, row := range legacy {
+					var count int64
+					if err := tx.Model(&appopsentity.AppInstance{}).Where("legacy_octop_id = ?", row.Id).Count(&count).Error; err != nil {
+						return err
+					}
+					if count != 0 {
+						continue
+					}
+					mapping := appopsentity.AppInstance{Code: row.Code, Name: row.Name, ApplicationID: definition.ID, MachineID: row.MachineId, LegacyOctopID: &row.Id}
+					if err := tx.Create(&mapping).Error; err != nil {
+						return err
+					}
+				}
+				return nil
+			},
+			Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID:       "v1.12.3-appops-capabilities",
+			Migrate:  func(tx *gorm.DB) error { return tx.AutoMigrate(&appopsentity.InstanceCapability{}) },
+			Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-appops-job",
+			Migrate: func(tx *gorm.DB) error {
+				for _, table := range []any{&appopsentity.OperationPlan{}, &appopsentity.PlanParametersRecord{}, &appopsentity.OperationJob{}, &appopsentity.OperationStep{}, &appopsentity.OperationAttempt{}, &appopsentity.OperationApproval{}} {
+					if tx.Migrator().HasTable(table) {
+						var allowed []string
+						if _, ok := table.(*appopsentity.OperationPlan); ok {
+							allowed = []string{"template_id", "template_version", "template_digest", "template_step_id", "graph_digest", "grant_scope_key", "grant_scope_revision"}
+						}
+						if err := validateAppopsCriticalTable(tx, table, allowed...); err != nil {
+							return err
+						}
+						continue
+					}
+					if err := tx.Migrator().CreateTable(table); err != nil {
+						return err
+					}
+				}
+				return nil
+			},
+			Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-appops-identity",
+			Migrate: func(tx *gorm.DB) error {
+				for _, table := range []any{&appopsentity.IAMUser{}, &appopsentity.ExternalIdentity{}, &appopsentity.AppUserBinding{}, &appopsentity.AccessGrant{}} {
+					if tx.Migrator().HasTable(table) {
+						var allowed []string
+						if _, ok := table.(*appopsentity.AccessGrant); ok {
+							allowed = []string{"source_type"}
+						}
+						if err := validateAppopsCriticalTable(tx, table, allowed...); err != nil {
+							return err
+						}
+						continue
+					}
+					if err := tx.Migrator().CreateTable(table); err != nil {
+						return err
+					}
+				}
+				return nil
+			},
+			Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-appops-template-version",
+			Migrate: func(tx *gorm.DB) error {
+				if tx.Migrator().HasTable(&appopsentity.TemplateVersion{}) {
+					return validateAppopsCriticalTable(tx, &appopsentity.TemplateVersion{})
+				}
+				return tx.Migrator().CreateTable(&appopsentity.TemplateVersion{})
+			},
+			Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-appops-operator-identity",
+			Migrate: func(tx *gorm.DB) error {
+				for _, table := range []any{&appopsentity.OperatorMapping{}, &appopsentity.OperatorDelegation{}} {
+					if tx.Migrator().HasTable(table) {
+						if err := validateAppopsCriticalTable(tx, table); err != nil {
+							return err
+						}
+						continue
+					}
+					if err := tx.Migrator().CreateTable(table); err != nil {
+						return err
+					}
+				}
+				return nil
+			},
+			Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-appops-identity-admin",
+			Migrate: func(tx *gorm.DB) error {
+				resource := migrationx.Resource(1750020006, 1750020001, "Appops01/IdentAdm/", 2, "appops.identityAdmin", "appops:identity-admin", 50000000, "")
+				var rows []struct {
+					ID   int64
+					Pid  int64
+					Type int8
+					Code string
+				}
+				if err := tx.Table("t_sys_resource").Select("id,pid,type,code").Where("id = ? OR (type = ? AND code = ?)", resource.Id, resource.Typ, resource.Code).Find(&rows).Error; err != nil {
+					return err
+				}
+				for _, row := range rows {
+					if row.ID != resource.Id || row.Pid != resource.Pid || row.Type != resource.Typ || row.Code != resource.Code {
+						return fmt.Errorf("appops identity admin permission conflict")
+					}
+				}
+				return migrationx.InsertResource(tx, resource)
+			},
+			Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-appops-template-owner",
+			Migrate: func(tx *gorm.DB) error {
+				if tx.Migrator().HasTable(&appopsentity.OperationTemplate{}) {
+					return validateAppopsCriticalTable(tx, &appopsentity.OperationTemplate{})
+				}
+				return tx.Migrator().CreateTable(&appopsentity.OperationTemplate{})
+			},
+			Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-appops-groups",
+			Migrate: func(tx *gorm.DB) error {
+				for _, table := range []any{&appopsentity.IAMGroup{}, &appopsentity.IAMGroupMember{}, &appopsentity.AppGroupMapping{}} {
+					if tx.Migrator().HasTable(table) {
+						if err := validateAppopsCriticalTable(tx, table); err != nil {
+							return err
+						}
+						continue
+					}
+					if err := tx.Migrator().CreateTable(table); err != nil {
+						return err
+					}
+				}
+				return nil
+			},
+			Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-appops-group-menu",
+			Migrate: func(tx *gorm.DB) error {
+				resource := migrationx.Resource(1750020009, 1750020001, "Appops01/Groups01/", 1, "appops.groups", "groups", 23000000, `{"routeName":"appopsGroups"}`)
+				var rows []struct {
+					ID   int64
+					Pid  int64
+					Type int8
+					Code string
+				}
+				if err := tx.Table("t_sys_resource").Select("id,pid,type,code").Where("id = ? OR (pid = ? AND type = ? AND code = ?)", resource.Id, resource.Pid, resource.Typ, resource.Code).Find(&rows).Error; err != nil {
+					return err
+				}
+				for _, row := range rows {
+					if row.ID != resource.Id || row.Pid != resource.Pid || row.Type != resource.Typ || row.Code != resource.Code {
+						return fmt.Errorf("appops group menu conflict")
+					}
+				}
+				return migrationx.InsertResource(tx, resource)
+			},
+			Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-appops-grant-source-type",
+			Migrate: func(tx *gorm.DB) error {
+				if !tx.Migrator().HasTable(&appopsentity.AccessGrant{}) {
+					return fmt.Errorf("appops access grant table missing")
+				}
+				if err := validateAppopsCriticalTable(tx, &appopsentity.AccessGrant{}, "source_type"); err != nil {
+					return err
+				}
+				if tx.Migrator().HasColumn(&appopsentity.AccessGrant{}, "source_type") {
+					return validateAppopsCriticalTable(tx, &appopsentity.AccessGrant{})
+				}
+				if err := tx.Migrator().AddColumn(&appopsentity.AccessGrant{}, "SourceType"); err != nil {
+					return err
+				}
+				return validateAppopsCriticalTable(tx, &appopsentity.AccessGrant{})
+			},
+			Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-appops-public-grant-audit",
+			Migrate: func(tx *gorm.DB) error {
+				if tx.Migrator().HasTable(&appopsentity.PublicGrantAudit{}) {
+					return validateAppopsCriticalTable(tx, &appopsentity.PublicGrantAudit{})
+				}
+				return tx.Migrator().CreateTable(&appopsentity.PublicGrantAudit{})
+			},
+			Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-appops-job-menu",
+			Migrate: func(tx *gorm.DB) error {
+				resource := migrationx.Resource(1750020011, 1750020001, "Appops01/Jobs0001/", 1, "appops.jobTitle", "jobs", 25000000, `{"routeName":"appopsJobDetail"}`)
+				var rows []struct {
+					ID   int64
+					Pid  int64
+					Type int8
+					Code string
+				}
+				if err := tx.Table("t_sys_resource").Select("id,pid,type,code").Where("id = ? OR (pid = ? AND type = ? AND code = ?)", resource.Id, resource.Pid, resource.Typ, resource.Code).Find(&rows).Error; err != nil {
+					return err
+				}
+				for _, row := range rows {
+					if row.ID != resource.Id || row.Pid != resource.Pid || row.Type != resource.Typ || row.Code != resource.Code {
+						return fmt.Errorf("appops job menu conflict")
+					}
+				}
+				return migrationx.InsertResource(tx, resource)
+			},
+			Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-appops-template-menus",
+			Migrate: func(tx *gorm.DB) error {
+				resources := []migrationx.ResourceDef{
+					migrationx.Resource(1750020007, 1750020001, "Appops01/Template/", 1, "appops.templateTitle", "templates", 21000000, `{"routeName":"appopsTemplates"}`),
+					migrationx.Resource(1750020008, 1750020001, "Appops01/Config01/", 1, "appops.configPage", "config", 22000000, `{"routeName":"appopsConfig"}`),
+				}
+				for _, resource := range resources {
+					var rows []struct {
+						ID   int64
+						Pid  int64
+						Type int8
+						Code string
+					}
+					if err := tx.Table("t_sys_resource").Select("id,pid,type,code").Where("id = ? OR (pid = ? AND type = ? AND code = ?)", resource.Id, resource.Pid, resource.Typ, resource.Code).Find(&rows).Error; err != nil {
+						return err
+					}
+					for _, row := range rows {
+						if row.ID != resource.Id || row.Pid != resource.Pid || row.Type != resource.Typ || row.Code != resource.Code {
+							return fmt.Errorf("appops template menu conflict")
+						}
+					}
+					if err := migrationx.InsertResource(tx, resource); err != nil {
+						return err
+					}
+				}
+				return nil
+			},
+			Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-appops-approval-intent",
+			Migrate: func(tx *gorm.DB) error {
+				if tx.Migrator().HasTable(&appopsentity.ApprovalIntent{}) {
+					return validateAppopsCriticalTable(tx, &appopsentity.ApprovalIntent{})
+				}
+				return tx.Migrator().CreateTable(&appopsentity.ApprovalIntent{})
+			},
+			Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-appops-state-snapshot",
+			Migrate: func(tx *gorm.DB) error {
+				if tx.Migrator().HasTable(&appopsentity.StateSnapshot{}) {
+					for _, column := range []string{"id", "instance_id", "kind", "version", "dispatched_version", "policy_version", "digest_key_version", "complete", "captured_at", "field_digests_json"} {
+						if !tx.Migrator().HasColumn(&appopsentity.StateSnapshot{}, column) {
+							return fmt.Errorf("appops state snapshot table missing column %s", column)
+						}
+					}
+					if !tx.Migrator().HasIndex(&appopsentity.StateSnapshot{}, "idx_appops_state_lookup") {
+						return fmt.Errorf("appops state snapshot table missing lookup index")
+					}
+					return nil
+				}
+				return tx.Migrator().CreateTable(&appopsentity.StateSnapshot{})
+			},
+			Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-appops-state-menu",
+			Migrate: func(tx *gorm.DB) error {
+				resource := migrationx.Resource(1750020010, 1750020001, "Appops01/State001/", 1, "appops.stateReport", "state-report", 24000000, `{"routeName":"appopsStateReport"}`)
+				var rows []struct {
+					ID   int64
+					Pid  int64
+					Type int8
+					Code string
+				}
+				if err := tx.Table("t_sys_resource").Select("id,pid,type,code").Where("id = ? OR (pid = ? AND type = ? AND code = ?)", resource.Id, resource.Pid, resource.Typ, resource.Code).Find(&rows).Error; err != nil {
+					return err
+				}
+				for _, row := range rows {
+					if row.ID != resource.Id || row.Pid != resource.Pid || row.Type != resource.Typ || row.Code != resource.Code {
+						return fmt.Errorf("appops state menu conflict")
+					}
+				}
+				return migrationx.InsertResource(tx, resource)
+			},
+			Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-appops-plan-template",
+			Migrate: func(tx *gorm.DB) error {
+				plan := &appopsentity.OperationPlan{}
+				if !tx.Migrator().HasTable(plan) {
+					return fmt.Errorf("appops plan table missing")
+				}
+				if err := validateAppopsCriticalTable(tx, plan, "template_id", "template_version", "template_digest", "template_step_id", "graph_digest", "grant_scope_key", "grant_scope_revision"); err != nil {
+					return err
+				}
+				for _, field := range []string{"TemplateID", "TemplateVersion", "TemplateDigest", "TemplateStepID"} {
+					if !tx.Migrator().HasColumn(plan, field) {
+						if err := tx.Migrator().AddColumn(plan, field); err != nil {
+							return err
+						}
+					}
+				}
+				return validateAppopsCriticalTable(tx, plan, "graph_digest", "grant_scope_key", "grant_scope_revision")
+			},
+			Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-appops-execute-permission",
+			Migrate: func(tx *gorm.DB) error {
+				resource := migrationx.Resource(1750020012, 1750020001, "Appops01/Execute1/", 2, "appops.execute", "appops:execute", 60000000, "")
+				var rows []struct {
+					ID   int64
+					Pid  int64
+					Type int8
+					Code string
+				}
+				if err := tx.Table("t_sys_resource").Select("id,pid,type,code").Where("id = ? OR (type = ? AND code = ?)", resource.Id, resource.Typ, resource.Code).Find(&rows).Error; err != nil {
+					return err
+				}
+				for _, row := range rows {
+					if row.ID != resource.Id || row.Pid != resource.Pid || row.Type != resource.Typ || row.Code != resource.Code {
+						return fmt.Errorf("appops execute permission conflict")
+					}
+				}
+				return migrationx.InsertResource(tx, resource)
+			},
+			Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-octop-metric-source-fence",
+			Migrate: func(tx *gorm.DB) error {
+				for _, item := range []struct {
+					table  any
+					fields []string
+				}{{&octopentity.OctopInstance{}, []string{"MetricRevision"}}, {&octopentity.OctopMetricSample{}, []string{"SourceMachineID", "SourceRevision"}}} {
+					if !tx.Migrator().HasTable(item.table) {
+						return fmt.Errorf("octop metric source table missing")
+					}
+					for _, field := range item.fields {
+						if !tx.Migrator().HasColumn(item.table, field) {
+							if err := tx.Migrator().AddColumn(item.table, field); err != nil {
+								return err
+							}
+						}
+					}
+				}
+				return nil
+			},
+			Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-appops-operation-graph",
+			Migrate: func(tx *gorm.DB) error {
+				plan := &appopsentity.OperationPlan{}
+				if !tx.Migrator().HasTable(plan) {
+					return fmt.Errorf("appops plan table missing")
+				}
+				if err := validateAppopsCriticalTable(tx, plan, "graph_digest", "grant_scope_key", "grant_scope_revision"); err != nil {
+					return err
+				}
+				if !tx.Migrator().HasColumn(plan, "GraphDigest") {
+					if err := tx.Migrator().AddColumn(plan, "GraphDigest"); err != nil {
+						return err
+					}
+				}
+				if err := validateAppopsCriticalTable(tx, plan, "grant_scope_key", "grant_scope_revision"); err != nil {
+					return err
+				}
+				table := &appopsentity.OperationGraphRecord{}
+				if tx.Migrator().HasTable(table) {
+					return validateAppopsCriticalTable(tx, table)
+				}
+				return tx.Migrator().CreateTable(table)
+			}, Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-appops-failure-events",
+			Migrate: func(tx *gorm.DB) error {
+				return migrateAppopsCriticalTables(tx, []any{&appopsentity.FailureEventScope{}, &appopsentity.FailureEvent{}})
+			}, Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-appops-failure-control",
+			Migrate: func(tx *gorm.DB) error {
+				return migrateAppopsCriticalTables(tx, []any{&appopsentity.FailureControl{}, &appopsentity.FailureControlAudit{}})
+			}, Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID:      "v1.12.3-appops-graph-step-run",
+			Migrate: func(tx *gorm.DB) error { return migrateAppopsCriticalTables(tx, []any{&appopsentity.GraphStepRun{}}) }, Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID:      "v1.12.3-appops-grant-scope",
+			Migrate: func(tx *gorm.DB) error { return migrateAppopsCriticalTables(tx, []any{&appopsentity.GrantScope{}}) }, Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-appops-failure-change-scope",
+			Migrate: func(tx *gorm.DB) error {
+				return migrateAppopsCriticalTables(tx, []any{&appopsentity.FailureChangeScope{}})
+			}, Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-appops-identity-menu",
+			Migrate: func(tx *gorm.DB) error {
+				resource := migrationx.Resource(1750020013, 1750020001, "Appops01/Identity/", 1, "appops.identityLookup", "identity", 26000000, `{"routeName":"appopsIdentityRead"}`)
+				var rows []struct {
+					ID   int64
+					Pid  int64
+					Type int8
+					Code string
+				}
+				if err := tx.Table("t_sys_resource").Select("id,pid,type,code").Where("id = ? OR (pid = ? AND type = ? AND code = ?)", resource.Id, resource.Pid, resource.Typ, resource.Code).Find(&rows).Error; err != nil {
+					return err
+				}
+				for _, row := range rows {
+					if row.ID != resource.Id || row.Pid != resource.Pid || row.Type != resource.Typ || row.Code != resource.Code {
+						return fmt.Errorf("appops identity menu conflict")
+					}
+				}
+				return migrationx.InsertResource(tx, resource)
+			}, Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-appops-grant-scope-plan",
+			Migrate: func(tx *gorm.DB) error {
+				plan := &appopsentity.OperationPlan{}
+				if !tx.Migrator().HasTable(plan) {
+					return fmt.Errorf("appops plan table missing")
+				}
+				if err := validateAppopsCriticalTable(tx, plan, "grant_scope_key", "grant_scope_revision"); err != nil {
+					return err
+				}
+				for _, field := range []string{"GrantScopeKey", "GrantScopeRevision"} {
+					if !tx.Migrator().HasColumn(plan, field) {
+						if err := tx.Migrator().AddColumn(plan, field); err != nil {
+							return err
+						}
+					}
+				}
+				return validateAppopsCriticalTable(tx, plan)
+			}, Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-appops-failure-graph-event",
+			Migrate: func(tx *gorm.DB) error {
+				return migrateAppopsCriticalTables(tx, []any{&appopsentity.FailureGraphEvent{}})
+			},
+			Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-appops-identity-registration-audit",
+			Migrate: func(tx *gorm.DB) error {
+				return migrateAppopsCriticalTables(tx, []any{&appopsentity.IdentityRegistrationAudit{}})
+			},
+			Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-appops-group-audit",
+			Migrate: func(tx *gorm.DB) error {
+				table := &appopsentity.GroupAudit{}
+				if err := migrateAppopsCriticalTables(tx, []any{table}); err != nil {
+					return err
+				}
+				if !tx.Migrator().HasIndex(table, "GroupID") {
+					return fmt.Errorf("appops group audit index missing")
+				}
+				return nil
+			}, Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-appops-oidc-proof",
+			Migrate: func(tx *gorm.DB) error {
+				return migrateAppopsCriticalTables(tx, []any{&appopsentity.OIDCChallenge{}, &appopsentity.OIDCEvidence{}, &appopsentity.OIDCTrustedConfig{}, &appopsentity.OIDCTrustedKey{}, &appopsentity.OIDCConfigAudit{}})
+			},
+			Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID: "v1.12.3-appops-template-audit",
+			Migrate: func(tx *gorm.DB) error {
+				table := &appopsentity.TemplateAudit{}
+				if err := migrateAppopsCriticalTables(tx, []any{table}); err != nil {
+					return err
+				}
+				if !tx.Migrator().HasIndex(table, "TemplateID") {
+					return fmt.Errorf("appops template audit index missing")
+				}
+				return nil
+			}, Rollback: migrationx.NoopRollback,
 		},
 	}
 }

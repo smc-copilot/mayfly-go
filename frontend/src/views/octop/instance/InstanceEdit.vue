@@ -1,40 +1,40 @@
 <template>
     <el-dialog v-model="visibleProxy" :title="$t(data ? 'octop.editInstance' : 'octop.registerInstance')" width="680px" destroy-on-close>
         <el-alert type="info" :closable="false" class="mb-3" :title="$t('octop.savePending')" />
-        <el-form :model="form" label-width="140px">
+        <el-form :model="templateForm" label-width="140px">
             <el-form-item :label="$t('octop.name')" required>
-                <el-input v-model="form.name" />
+                <el-input v-model="templateForm.name" />
             </el-form-item>
             <el-form-item :label="$t('octop.center')">
-                <el-input v-model="form.center" />
+                <el-input v-model="templateForm.center" />
             </el-form-item>
             <el-form-item :label="$t('octop.machine')" required>
-                <el-select v-model="form.machineId" filterable class="w-full">
+                <el-select v-model="templateForm.machineId" filterable class="w-full">
                     <el-option v-for="m in machines" :key="m.id" :label="`${m.name} (${m.ip})`" :value="m.id" />
                 </el-select>
             </el-form-item>
             <el-form-item :label="$t('octop.apiUrl')">
-                <el-input v-model="form.apiUrl" placeholder="http://10.x.x.x:port" />
+                <el-input v-model="templateForm.apiUrl" placeholder="http://10.x.x.x:port" />
             </el-form-item>
             <el-form-item :label="$t('octop.startMode')">
-                <el-select v-model="form.startMode" class="w-full">
+                <el-select v-model="templateForm.startMode" class="w-full">
                     <el-option :label="$t('octop.systemd')" value="systemd" />
                     <el-option :label="$t('octop.cli')" value="cli" />
                 </el-select>
             </el-form-item>
-            <el-form-item v-if="form.startMode === 'systemd'" :label="$t('octop.systemdUnit')">
-                <el-input v-model="form.systemdUnit" />
+            <el-form-item v-if="templateForm.startMode === 'systemd'" :label="$t('octop.systemdUnit')">
+                <el-input v-model="templateForm.systemdUnit" />
             </el-form-item>
             <el-form-item v-else :label="$t('octop.processMatch')">
-                <el-input v-model="form.processMatch" />
+                <el-input v-model="templateForm.processMatch" />
             </el-form-item>
             <el-form-item :label="$t('octop.db')">
-                <el-select v-model="form.dbId" filterable clearable class="w-full">
+                <el-select v-model="templateForm.dbId" filterable clearable class="w-full">
                     <el-option v-for="d in dbs" :key="d.id" :label="`${d.name || d.code} (#${d.id})`" :value="d.id" />
                 </el-select>
             </el-form-item>
             <el-form-item :label="$t('octop.dbName')">
-                <el-input v-model="form.dbName" />
+                <el-input v-model="templateForm.dbName" />
             </el-form-item>
             <el-form-item :label="$t('octop.collectEnabled')">
                 <el-switch v-model="collectOn" />
@@ -44,31 +44,31 @@
             </el-form-item>
             <el-divider>{{ $t('octop.thresholds') }}</el-divider>
             <el-form-item :label="$t('octop.sampleInterval')">
-                <el-input-number v-model="form.sampleIntervalSec" :min="30" :max="3600" />
+                <el-input-number v-model="templateForm.sampleIntervalSec" :min="30" :max="3600" />
             </el-form-item>
             <el-form-item :label="$t('octop.cpuWarn')">
-                <el-input-number v-model="form.cpuWarn" :min="1" :max="100" />
+                <el-input-number v-model="templateForm.cpuWarn" :min="1" :max="100" />
             </el-form-item>
             <el-form-item :label="$t('octop.cpuCrit')">
-                <el-input-number v-model="form.cpuCrit" :min="1" :max="100" />
+                <el-input-number v-model="templateForm.cpuCrit" :min="1" :max="100" />
             </el-form-item>
             <el-form-item :label="$t('octop.memWarn')">
-                <el-input-number v-model="form.memWarn" :min="1" :max="100" />
+                <el-input-number v-model="templateForm.memWarn" :min="1" :max="100" />
             </el-form-item>
             <el-form-item :label="$t('octop.memCrit')">
-                <el-input-number v-model="form.memCrit" :min="1" :max="100" />
+                <el-input-number v-model="templateForm.memCrit" :min="1" :max="100" />
             </el-form-item>
             <el-form-item :label="$t('octop.diskWarn')">
-                <el-input-number v-model="form.diskWarn" :min="1" :max="100" />
+                <el-input-number v-model="templateForm.diskWarn" :min="1" :max="100" />
             </el-form-item>
             <el-form-item :label="$t('octop.diskCrit')">
-                <el-input-number v-model="form.diskCrit" :min="1" :max="100" />
+                <el-input-number v-model="templateForm.diskCrit" :min="1" :max="100" />
             </el-form-item>
             <el-form-item :label="$t('octop.httpFailThreshold')">
-                <el-input-number v-model="form.httpFailThreshold" :min="1" :max="20" />
+                <el-input-number v-model="templateForm.httpFailThreshold" :min="1" :max="20" />
             </el-form-item>
             <el-form-item :label="$t('octop.remark')">
-                <el-input v-model="form.remark" type="textarea" :rows="2" />
+                <el-input v-model="templateForm.remark" type="textarea" :rows="2" />
             </el-form-item>
         </el-form>
         <div v-if="testResult" class="text-sm mb-3">
@@ -116,6 +116,8 @@ const form = reactive<Partial<OctopInstance>>({
     diskCrit: 95,
     httpFailThreshold: 3,
 });
+// Provide vue-tsc a ref-typed template view while retaining the same reactive object.
+const templateForm = computed(() => form);
 const collectOn = computed({
     get: () => form.collectEnabled === 1,
     set: (v) => {
@@ -137,6 +139,7 @@ watch(
     async (open) => {
         if (!open) return;
         testResult.value = null;
+        for (const key of Object.keys(form) as (keyof OctopInstance)[]) delete form[key];
         Object.assign(form, {
             startMode: 'cli',
             collectEnabled: 1,

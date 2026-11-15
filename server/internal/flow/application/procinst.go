@@ -83,6 +83,9 @@ func (p *procinstAppImpl) GetPageList(condition *entity.ProcinstQuery, orderBy .
 }
 
 func (p *procinstAppImpl) StartProc(ctx context.Context, procdefId uint64, reqParam *dto.StarProc) (*entity.Procinst, error) {
+	if reqParam == nil || reqParam.BizType == "appops-operation" {
+		return nil, errors.New("reserved flow business type")
+	}
 	procdef, err := p.procdefApp.GetById(procdefId)
 	if err != nil {
 		return nil, errorx.NewBizI(ctx, imsg.ErrProcdefNotExist)
