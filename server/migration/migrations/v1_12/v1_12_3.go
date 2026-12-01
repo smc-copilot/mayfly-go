@@ -10,6 +10,7 @@ import (
 	casdoorentity "mayfly-go/internal/casdoor/domain/entity"
 	dbentity "mayfly-go/internal/db/domain/entity"
 	octopentity "mayfly-go/internal/octop/domain/entity"
+	weknoraentity "mayfly-go/internal/weknora/domain/entity"
 	"mayfly-go/migration/migrations/migrationx"
 
 	"github.com/go-gormigrate/gormigrate/v2"
@@ -922,7 +923,109 @@ func v1123() []*gormigrate.Migration {
 				return nil
 			}, Rollback: migrationx.NoopRollback,
 		},
+		{
+			ID: "v1.12.3-weknora-tables",
+			Migrate: func(tx *gorm.DB) error {
+				for _, table := range []any{&weknoraentity.Instance{}, &weknoraentity.Check{}, &weknoraentity.Langfuse{}, &weknoraentity.Operation{}, &weknoraentity.UserBinding{}} {
+					if tx.Migrator().HasTable(table) {
+						if err := validateAppopsCriticalTable(tx, table); err != nil {
+							return fmt.Errorf("invalid WeKnora schema: %w", err)
+						}
+						continue
+					}
+					if err := tx.Migrator().CreateTable(table); err != nil {
+						return err
+					}
+				}
+				return nil
+			},
+			Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID:       "v1.12.3-weknora-resources",
+			Migrate:  migrateWeKnoraResources,
+			Rollback: migrationx.NoopRollback,
+		},
+		{
+			ID:       "v1.12.3-weknora-instance-endpoint",
+			Migrate:  migrateWeKnoraInstanceEndpoints,
+			Rollback: migrationx.NoopRollback,
+		},
 	}
+}
+
+func migrateWeKnoraInstanceEndpoints(tx *gorm.DB) error {
+	table := &weknoraentity.Instance{}
+	var instances []weknoraentity.Instance
+	if err := tx.Model(table).Select("id", "machine_id", "api_url").Where("retired_at IS NULL").Order("id").Find(&instances).Error; err != nil {
+		return err
+	}
+	seen := make(map[string]uint64, len(instances))
+	for i := range instances {
+		row := &instances[i]
+		endpoint, err := weknoraentity.ManagementEndpoint(row.APIURL)
+		if err != nil {
+			return fmt.Errorf("invalid management address on WeKnora instance %d: %w", row.ID, err)
+		}
+		key := weknoraentity.InstanceEndpointKey(row.MachineID, endpoint)
+		if other := seen[key]; other != 0 {
+			return fmt.Errorf("WeKnora instances %d and %d share the same host and management address", other, row.ID)
+		}
+		seen[key], row.APIURL, row.EndpointKey = row.ID, endpoint, &key
+	}
+	if !tx.Migrator().HasColumn(table, "EndpointKey") {
+		if err := tx.Migrator().AddColumn(table, "EndpointKey"); err != nil {
+			return err
+		}
+	}
+	for _, row := range instances {
+		if err := tx.Model(table).Where("id = ?", row.ID).UpdateColumns(map[string]any{"api_url": row.APIURL, "endpoint_key": row.EndpointKey}).Error; err != nil {
+			return err
+		}
+	}
+	if !tx.Migrator().HasIndex(table, "uk_weknora_instance_endpoint") {
+		return tx.Migrator().CreateIndex(table, "uk_weknora_instance_endpoint")
+	}
+	return nil
+}
+
+func migrateWeKnoraResources(tx *gorm.DB) error {
+	for _, resource := range weknoraResources {
+		var rows []struct {
+			ID, Pid int64
+			Type    int8
+			Code    string
+		}
+		if err := tx.Table("t_sys_resource").Select("id,pid,type,code").
+			Where("id = ? OR (pid = ? AND type = ? AND code = ?)", resource.Id, resource.Pid, resource.Typ, resource.Code).Find(&rows).Error; err != nil {
+			return err
+		}
+		for _, row := range rows {
+			if row.ID != resource.Id || row.Pid != resource.Pid || row.Type != resource.Typ || row.Code != resource.Code {
+				return fmt.Errorf("weknora resource code %s conflicts with existing registration", resource.Code)
+			}
+		}
+		if err := migrationx.InsertResource(tx, resource); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+var weknoraResources = []migrationx.ResourceDef{
+	migrationx.Resource(1750040001, 0, "Weknora1/", 1, "menu.weknora", "/weknora", 49999995, `{"icon":"Collection","routeName":"WeKnora"}`),
+	migrationx.Resource(1750040002, 1750040001, "Weknora1/Inst0001/", 1, "menu.weknoraInstances", "weknora-instances", 10000000, `{"component":"weknora/InstanceManagement","icon":"Monitor","routeName":"WeKnoraInstances"}`),
+	migrationx.Resource(1750040010, 1750040002, "Weknora1/Inst0001/Action01/", 2, "menu.weknoraInstanceBase", "weknora:instance:base", 1000000, ""),
+	migrationx.Resource(1750040011, 1750040002, "Weknora1/Inst0001/Action02/", 2, "menu.weknoraInstanceSave", "weknora:instance:save", 2000000, ""),
+	migrationx.Resource(1750040012, 1750040002, "Weknora1/Inst0001/Action03/", 2, "menu.weknoraInstanceDel", "weknora:instance:del", 3000000, ""),
+	migrationx.Resource(1750040013, 1750040002, "Weknora1/Inst0001/Action04/", 2, "menu.weknoraCheckRun", "weknora:check:run", 4000000, ""),
+	migrationx.Resource(1750040014, 1750040002, "Weknora1/Inst0001/Action05/", 2, "menu.weknoraLangfuseBase", "weknora:langfuse:base", 5000000, ""),
+	migrationx.Resource(1750040015, 1750040002, "Weknora1/Inst0001/Action06/", 2, "menu.weknoraLangfuseSave", "weknora:langfuse:save", 6000000, ""),
+	migrationx.Resource(1750040016, 1750040002, "Weknora1/Inst0001/Action07/", 2, "menu.weknoraLangfuseTest", "weknora:langfuse:test", 7000000, ""),
+	migrationx.Resource(1750040017, 1750040002, "Weknora1/Inst0001/Action08/", 2, "menu.weknoraUserBase", "weknora:user:base", 8000000, ""),
+	migrationx.Resource(1750040018, 1750040002, "Weknora1/Inst0001/Action09/", 2, "menu.weknoraUserPrepare", "weknora:user:prepare", 9000000, ""),
+	migrationx.Resource(1750040019, 1750040002, "Weknora1/Inst0001/Action10/", 2, "menu.weknoraUserProvision", "weknora:user:provision", 10000000, ""),
+	migrationx.Resource(1750040020, 1750040002, "Weknora1/Inst0001/Action11/", 2, "menu.weknoraOperationBase", "weknora:operation:base", 11000000, ""),
 }
 
 // copyCasdoorDirectory 保留旧目录的主键及全部公共列。目标行不一致时停止，

@@ -14,6 +14,28 @@ type DirectoryQuery struct{ db *gorm.DB }
 
 func NewDirectoryQuery(db *gorm.DB) *DirectoryQuery { return &DirectoryQuery{db: db} }
 
+func (q *DirectoryQuery) FindApplication(ctx context.Context, connectionID, id uint64) (*entity.Application, error) {
+	if connectionID == 0 || id == 0 {
+		return nil, fmt.Errorf("invalid application snapshot query")
+	}
+	row := new(entity.Application)
+	if err := q.db.WithContext(ctx).Where("connection_id = ? AND id = ? AND is_deleted = 0 AND present = 1", connectionID, id).Take(row).Error; err != nil {
+		return nil, err
+	}
+	return row, nil
+}
+
+func (q *DirectoryQuery) FindUser(ctx context.Context, connectionID, id uint64) (*entity.User, error) {
+	if connectionID == 0 || id == 0 {
+		return nil, fmt.Errorf("invalid user snapshot query")
+	}
+	row := new(entity.User)
+	if err := q.db.WithContext(ctx).Where("connection_id = ? AND id = ? AND is_deleted = 0 AND present = 1", connectionID, id).Take(row).Error; err != nil {
+		return nil, err
+	}
+	return row, nil
+}
+
 func (q *DirectoryQuery) ListApplications(ctx context.Context, connectionID uint64, keyword string, page, size int) ([]entity.Application, int64, error) {
 	if connectionID == 0 || page < 1 || size < 1 || size > 100 {
 		return nil, 0, fmt.Errorf("invalid directory query")

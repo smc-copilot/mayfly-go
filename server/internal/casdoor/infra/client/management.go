@@ -55,12 +55,17 @@ func (c *ManagementClient) PatchApplication(ctx context.Context, app Application
 }
 
 type UserDetail struct {
-	Owner       string `json:"owner"`
-	Name        string `json:"name"`
-	Id          string `json:"id"`
-	DisplayName string `json:"displayName"`
-	Email       string `json:"email"`
-	IsForbidden *bool  `json:"isForbidden"`
+	Owner         string  `json:"owner"`
+	Name          string  `json:"name"`
+	Id            string  `json:"id"`
+	DisplayName   string  `json:"displayName"`
+	Email         string  `json:"email"`
+	IsForbidden   *bool   `json:"isForbidden"`
+	UUID          string  `json:"uuid,omitempty"`
+	EmailVerified *bool   `json:"emailVerified,omitempty"`
+	IsDeleted     *bool   `json:"isDeleted,omitempty"`
+	IPWhitelist   *string `json:"ipWhitelist,omitempty"`
+	Tag           string  `json:"tag,omitempty"`
 }
 
 func (c *ManagementClient) GetUser(ctx context.Context, userID string) (*UserDetail, error) {
@@ -72,9 +77,10 @@ func (c *ManagementClient) GetUser(ctx context.Context, userID string) (*UserDet
 		return nil, err
 	}
 	var response struct {
-		Data *UserDetail `json:"data"`
+		Status string      `json:"status"`
+		Data   *UserDetail `json:"data"`
 	}
-	if err := json.Unmarshal(body, &response); err != nil {
+	if err := json.Unmarshal(body, &response); err != nil || response.Status != "ok" {
 		return nil, fmt.Errorf("invalid user response")
 	}
 	if response.Data != nil && response.Data.Owner+"/"+response.Data.Name != userID {

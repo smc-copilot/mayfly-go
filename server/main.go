@@ -25,6 +25,7 @@ import (
 	_ "mayfly-go/internal/redis/init"
 	_ "mayfly-go/internal/sys/init"
 	_ "mayfly-go/internal/tag/init"
+	_ "mayfly-go/internal/weknora/init"
 	"mayfly-go/migration"
 	"mayfly-go/pkg/logx"
 	"mayfly-go/pkg/req"
