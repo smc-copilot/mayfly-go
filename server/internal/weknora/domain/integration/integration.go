@@ -68,6 +68,8 @@ type Remote interface {
 	Info(context.Context, string, uint64) (Info, error)
 	Parser(context.Context, string, uint64) (bool, error)
 	Queues(context.Context, string) (QueueSummary, error)
+	RuntimeQueues(context.Context, string) (RuntimeSnapshot, error)
+	AuditLog(context.Context, string, uint64, int) (AuditPage, error)
 	Tenant(context.Context, string, uint64) error
 	Settings(context.Context, string, bool) (string, error)
 	Admin(context.Context, string) error

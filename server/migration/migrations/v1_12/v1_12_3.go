@@ -951,7 +951,25 @@ func v1123() []*gormigrate.Migration {
 			Migrate:  migrateWeKnoraInstanceEndpoints,
 			Rollback: migrationx.NoopRollback,
 		},
+		{
+			ID:       "v1.12.3-weknora-instance-observability",
+			Migrate:  migrateWeKnoraObservabilityResources,
+			Rollback: migrationx.NoopRollback,
+		},
 	}
+}
+
+func migrateWeKnoraObservabilityResources(tx *gorm.DB) error {
+	const listID = 1750040002
+	detail := migrationx.Resource(1750040003, 1750040001, "Weknora1/InstDet1/", 1, "weknora.instanceDetail", "weknora-instances/:id", 20000000,
+		`{"component":"weknora/InstanceDetail","isHide":true,"routeName":"WeKnoraInstanceDetail"}`)
+	audit := migrationx.Resource(1750040021, listID, "Weknora1/Inst0001/Action12/", 2, "menu.weknoraAuditBase", "weknora:audit:base", 12000000, "")
+	for _, resource := range []migrationx.ResourceDef{detail, audit} {
+		if err := migrationx.InsertResource(tx, resource); err != nil {
+			return err
+		}
+	}
+	return migrationx.GrantResourceToParentRoles(tx, listID, detail.Id)
 }
 
 func migrateWeKnoraInstanceEndpoints(tx *gorm.DB) error {

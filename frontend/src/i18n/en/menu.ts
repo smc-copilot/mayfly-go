@@ -266,5 +266,6 @@ export default {
         weknoraUserPrepare: 'WeKnora provisioning - Prepare',
         weknoraUserProvision: 'WeKnora provisioning - Execute',
         weknoraOperationBase: 'WeKnora provisioning - View history',
+        weknoraAuditBase: 'WeKnora platform audit log - View',
     },
 };

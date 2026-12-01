@@ -94,6 +94,52 @@ export interface Operation {
 }
 
 type InstanceRef = { id: string };
+export interface RuntimeQueue {
+    name: string;
+    pool: string;
+    weight: number;
+    active: number;
+    pending: number;
+    scheduled: number;
+    retry: number;
+    archived: number;
+    completed: number;
+    paused: boolean;
+    latency_ms: number;
+}
+
+export interface RuntimeSnapshot {
+    available: boolean;
+    queues_error: boolean;
+    workers_error: boolean;
+    timestamp: number;
+    queues: RuntimeQueue[] | null;
+    pools: {
+        name: string;
+        concurrency: number;
+        queue_count: number;
+        instances: number;
+        cluster_capacity: number;
+        active: number;
+        utilization: number;
+    }[] | null;
+}
+
+export interface AuditEvent {
+    id: string;
+    actorId: string;
+    actorRole: string;
+    action: string;
+    target: string;
+    outcome: string;
+    createdAt: string;
+}
+
+export interface AuditPage {
+    entries: AuditEvent[];
+    nextCursor: string;
+}
+
 type OperationInput = InstanceRef & { operationId: string; accessToken: string };
 const instances = '/weknora/instances';
 const instance = `${instances}/{id}`;
@@ -105,6 +151,8 @@ export const weknoraApi = {
     detail: Api.newGet<InstanceView, InstanceRef>(instance),
     remove: Api.newDelete<void, InstanceRef>(instance),
     check: Api.newPost<InstanceView, InstanceRef>(`${instance}/check`),
+    runtimeQueues: Api.newGet<RuntimeSnapshot, InstanceRef>(`${instance}/runtime/queues`),
+    auditLog: Api.newGet<AuditPage, InstanceRef & { afterId?: string }>(`${instance}/audit-log`),
     saveLangfuse: Api.newPost<InstanceView, InstanceRef & LangfuseInput>(`${instance}/langfuse`),
     testLangfuse: Api.newPost<InstanceView, InstanceRef>(`${instance}/langfuse/test`),
     langfuseEvidence: Api.newPost<InstanceView, InstanceRef & { kind: 'deployment' | 'trace'; evidence?: string }>(`${instance}/langfuse/evidence`),

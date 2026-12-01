@@ -5,6 +5,7 @@ import (
 
 	sysentity "mayfly-go/internal/sys/domain/entity"
 	weknoraentity "mayfly-go/internal/weknora/domain/entity"
+	"mayfly-go/migration/migrations/migrationx"
 
 	"github.com/glebarez/sqlite"
 	"github.com/go-gormigrate/gormigrate/v2"
@@ -60,4 +61,25 @@ func TestWeKnoraEndpointMigrationBackfillsOldRegistrations(t *testing.T) {
 	require.NotNil(t, row.EndpointKey)
 	require.Equal(t, key, *row.EndpointKey)
 	require.Error(t, db.Exec("INSERT INTO t_weknora_instance (id, machine_id, api_url, endpoint_key) VALUES (2, 9, ?, ?)", endpoint, key).Error)
+}
+
+func TestWeKnoraObservabilityMigrationGrantsTheRouteOnly(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	raw, err := db.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, raw.Close()) })
+	require.NoError(t, db.AutoMigrate(&sysentity.Resource{}, &sysentity.RoleResource{}))
+	require.NoError(t, migrateWeKnoraResources(db))
+	const roleID, listID, detailID = 42, 1750040002, 1750040003
+	require.NoError(t, migrationx.GrantRoleResource(db, roleID, listID))
+	for range 2 {
+		require.NoError(t, migrateWeKnoraObservabilityResources(db))
+	}
+	var ids []int64
+	require.NoError(t, db.Table("t_sys_role_resource").Where("role_id = ? AND is_deleted = 0", roleID).Order("resource_id").Pluck("resource_id", &ids).Error)
+	require.Equal(t, []int64{listID, detailID}, ids)
+	var count int64
+	require.NoError(t, db.Table("t_sys_resource").Where("code = ?", "weknora:audit:base").Count(&count).Error)
+	require.EqualValues(t, 1, count)
 }

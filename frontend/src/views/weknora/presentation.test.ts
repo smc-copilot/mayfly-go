@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { deploymentVariables, normalizedManagementEndpoint, operationAction, safeProductUrl } from './presentation';
+import { queueState, queueTotals } from './observability';
 
 describe('WeKnora instance presentation', () => {
+    it('reports zero running tasks even when idle queues exist, and sums task states separately', () => {
+        const queue = { name: 'wiki', pool: 'wiki', weight: 1, active: 0, pending: 0, scheduled: 0, retry: 0, archived: 0, completed: 8, paused: false, latency_ms: 0 };
+        expect(queueTotals([queue, { ...queue, name: 'default', pending: 2, archived: 1 }])).toEqual({ active: 0, pending: 2, retry: 0, archived: 1 });
+        expect(queueState(queue).name).toBe('idle');
+        expect(queueState({ ...queue, scheduled: 1 }).name).toBe('waiting');
+    });
     it('compares both spellings of the management address with the same proxy prefix', () => {
         expect(normalizedManagementEndpoint('https://WK.example:443/prefix/api/v1/')).toBe(normalizedManagementEndpoint('https://wk.example/prefix'));
     });

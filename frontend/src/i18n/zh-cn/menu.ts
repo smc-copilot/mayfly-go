@@ -266,5 +266,6 @@ export default {
         weknoraUserPrepare: 'WeKnora 用户-预检',
         weknoraUserProvision: 'WeKnora 用户-开户',
         weknoraOperationBase: 'WeKnora 用户-查看操作记录',
+        weknoraAuditBase: 'WeKnora 平台审计日志-查看',
     },
 };

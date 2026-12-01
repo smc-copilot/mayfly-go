@@ -35,6 +35,7 @@ const (
 	AdminKeyRateLimit
 	AdminKeyContract
 	AdminKeyUnavailable
+	AdminKeyAuditStage
 )
 
 func init() {
@@ -58,6 +59,7 @@ func init() {
 		APIUnsupported:        "此地址未返回所需的 WeKnora 管理 API，请检查部署版本和反向代理",
 		AdminKeyRuntimeStage:  "读取运行队列",
 		AdminKeyTenantsStage:  "查询空间目录",
+		AdminKeyAuditStage:    "读取平台审计日志",
 		AdminKeyMissingHeader: "WeKnora 在{{.stage}}时返回 HTTP 401，未收到认证信息。请检查反向代理是否转发 X-API-Key 请求头。",
 		AdminKeyRejected:      "WeKnora 在{{.stage}}时返回 HTTP 401，未接受此 Key。请核对它是否由当前实例签发、是否已撤销或过期。",
 		AdminKeyCapability:    "WeKnora 在{{.stage}}时返回 HTTP 403。请使用系统设置里的平台 API Key，并授予 {{.capability}} 权限。空间 API Key 无法调用该接口。",
@@ -88,6 +90,7 @@ func init() {
 		APIUnsupported:        "This address did not return the required WeKnora management API. Check the version and reverse proxy.",
 		AdminKeyRuntimeStage:  "reading the runtime queue",
 		AdminKeyTenantsStage:  "querying the workspace directory",
+		AdminKeyAuditStage:    "reading the platform audit log",
 		AdminKeyMissingHeader: "WeKnora returned HTTP 401 while {{.stage}} because it received no authentication. Check that the reverse proxy forwards the X-API-Key header.",
 		AdminKeyRejected:      "WeKnora returned HTTP 401 while {{.stage}} and rejected this key. Check that it was issued by this instance and has not expired or been revoked.",
 		AdminKeyCapability:    "WeKnora returned HTTP 403 while {{.stage}}. Use a platform API key with {{.capability}} from System Settings. Workspace keys cannot call this endpoint.",

@@ -108,9 +108,8 @@ func (c *Client) Parser(ctx context.Context, key string, tenantID uint64) (bool,
 }
 
 type queueReply struct {
-	Available   *bool                   `json:"available"`
-	QueuesError bool                    `json:"queues_error"`
-	Queues      []struct{ Name string } `json:"queues"`
+	integration.RuntimeSnapshot
+	Available *bool `json:"available"`
 }
 
 func (c *Client) queueStatus(ctx context.Context, key string) (queueReply, error) {
@@ -121,9 +120,10 @@ func (c *Client) queueStatus(ctx context.Context, key string) (queueReply, error
 	if err := c.get(ctx, admin+"/runtime/queues", nil, apiKey(key, 0), &reply); err != nil {
 		return queueReply{}, err
 	}
-	if reply.Available == nil || (*reply.Available && reply.Queues == nil) {
+	if reply.Available == nil || (*reply.Available && reply.Queues == nil && !reply.QueuesError) {
 		return queueReply{}, errUnexpected
 	}
+	reply.RuntimeSnapshot.Available = *reply.Available
 	return reply, nil
 }
 
@@ -135,7 +135,7 @@ func (c *Client) Queues(ctx context.Context, key string) (QueueSummary, error) {
 	if reply.QueuesError {
 		return QueueSummary{}, errFailed
 	}
-	return QueueSummary{Available: *reply.Available, Queues: len(reply.Queues)}, nil
+	return QueueSummary{Available: reply.RuntimeSnapshot.Available, Queues: len(reply.Queues)}, nil
 }
 
 func (c *Client) ValidatePlatformKey(ctx context.Context, key string) error {

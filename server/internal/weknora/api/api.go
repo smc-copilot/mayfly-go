@@ -54,6 +54,8 @@ func (a *API) ReqConfs() *req.Confs {
 		req.NewGet(instance, a.detail).RequiredPermissionCode("weknora:instance:base"),
 		req.NewDelete(instance, a.remove).RequiredPermissionCode("weknora:instance:del").Log(req.NewLogSaveI(imsg.LogDelete)),
 		req.NewPost(instance+"/check", a.refresh).RequiredPermissionCode("weknora:check:run"),
+		req.NewGet(instance+"/runtime/queues", a.runtimeQueues).RequiredPermissionCode("weknora:instance:base"),
+		req.NewGet(instance+"/audit-log", a.auditLog).RequiredPermissionCode("weknora:audit:base"),
 		req.NewPost(langfuse, a.saveLangfuse).RequiredPermissionCode("weknora:langfuse:save").Log(req.NewLogSaveI(imsg.LogLangfuse)),
 		req.NewPost(langfuse+"/test", a.testLangfuse).RequiredPermissionCode("weknora:langfuse:test"),
 		req.NewPost(langfuse+"/evidence", a.evidence).RequiredPermissionCode("weknora:langfuse:save").Log(req.NewLogSaveI(imsg.LogLangfuse)),
@@ -128,8 +130,11 @@ func checkError(rc *req.Ctx, err error) {
 
 func platformKeyError(rc *req.Ctx, diagnostic *integration.PlatformKeyCheckError) error {
 	stage, capability := imsg.AdminKeyRuntimeStage, "system_runtime_read"
-	if diagnostic.Stage == "tenants" {
+	switch diagnostic.Stage {
+	case "tenants":
 		stage, capability = imsg.AdminKeyTenantsStage, "system_tenants_read"
+	case "audit":
+		stage, capability = imsg.AdminKeyAuditStage, "system_audit_read"
 	}
 	label := i18n.TC(rc.MetaCtx, stage)
 	switch integration.Status(diagnostic.Cause) {
@@ -205,6 +210,22 @@ func (a *API) remove(rc *req.Ctx) {
 }
 func (a *API) refresh(rc *req.Ctx) {
 	v, err := a.Service.Refresh(rc.MetaCtx, id(rc), seeLangfuse(rc))
+	respond(rc, v, err)
+}
+func (a *API) runtimeQueues(rc *req.Ctx) {
+	rc.Header("Cache-Control", "no-store")
+	v, err := a.Service.RuntimeQueues(rc.MetaCtx, id(rc))
+	respond(rc, v, err)
+}
+func (a *API) auditLog(rc *req.Ctx) {
+	if !req.GetPermissionCodeRegistery().HasCode(rc.GetLoginAccount().Id, "weknora:instance:base") {
+		checkError(rc, application.ErrDenied)
+	}
+	q := rc.BindQuery[struct {
+		AfterID uint64 `form:"afterId"`
+	}]()
+	rc.Header("Cache-Control", "no-store")
+	v, err := a.Service.AuditLog(rc.MetaCtx, id(rc), q.AfterID)
 	respond(rc, v, err)
 }
 func (a *API) saveLangfuse(rc *req.Ctx) {
