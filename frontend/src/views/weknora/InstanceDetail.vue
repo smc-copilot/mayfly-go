@@ -39,7 +39,7 @@
                 <RegisteredUsersPanel v-if="tab === 'registered'" :instance="detail" />
             </el-tab-pane>
             <el-tab-pane v-if="hasPerm('weknora:space:base')" :label="$t('weknora.directory.spaces')" name="spaces" lazy>
-                <SpacesPanel v-if="tab === 'spaces'" :instance="detail" :can-members="hasPerm('weknora:space-member:base')" :can-agents="hasPerm('weknora:space-agent:base')" />
+                <SpacesPanel v-if="tab === 'spaces'" :instance="detail" :can-members="hasPerm('weknora:space-member:base')" :can-agents="hasPerm('weknora:space-agent:base')" :can-knowledge-bases="hasPerm('weknora:space-kb:base')" />
             </el-tab-pane>
             <el-tab-pane v-if="hasPerm('weknora:user:base')" :label="$t('weknora.provisioning')" name="users" lazy>
                 <ProvisioningPanel v-if="tab === 'users'" mode="users" :instance="detail" :can-prepare="hasPerm('weknora:user:prepare')" :can-provision="hasPerm('weknora:user:provision')" />

@@ -61,3 +61,18 @@ type DirectoryRemote interface {
 	Members(context.Context, string, uint64, string, int, int) (MemberPage, error)
 	Agents(context.Context, string, uint64) (Agents, error)
 }
+
+type KnowledgeBase struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Type      string `json:"type"`
+	Creator   string `json:"creator"`
+	CreatedAt string `json:"createdAt"`
+	UpdatedAt string `json:"updatedAt"`
+}
+type KnowledgeBases struct {
+	KnowledgeBases []KnowledgeBase `json:"knowledgeBases"`
+}
+type KnowledgeBaseRemote interface {
+	KnowledgeBases(context.Context, string, uint64) (KnowledgeBases, error)
+}

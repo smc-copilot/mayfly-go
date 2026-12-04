@@ -961,6 +961,11 @@ func v1123() []*gormigrate.Migration {
 			Migrate:  migrateWeKnoraDirectoryResources,
 			Rollback: migrationx.NoopRollback,
 		},
+		{
+			ID:       "v1.12.3-weknora-space-kb-resource",
+			Migrate:  migrateWeKnoraSpaceKBResource,
+			Rollback: migrationx.NoopRollback,
+		},
 	}
 }
 
@@ -1305,4 +1310,22 @@ var octopBusinessResources = []migrationx.ResourceDef{
 	migrationx.Resource(1750000034, 1750000021, "Octop001/Users001/Us00005/", 2, "menu.octopTraceBase", "octop:trace:base", 40000000, ""),
 	migrationx.Resource(1750000035, 1750000021, "Octop001/Users001/Us00006/", 2, "menu.octopContentRead", "octop:content:read", 50000000, ""),
 	migrationx.Resource(1750000036, 1750000003, "Octop001/Inst0001/In00006/", 2, "menu.octopIntegrationSave", "octop:integration:save", 50000000, ""),
+}
+
+func migrateWeKnoraSpaceKBResource(tx *gorm.DB) error {
+	resource := migrationx.Resource(1750040026, 1750040002, "Weknora1/Inst0001/Action17/", 2, "menu.weknoraSpaceKBBase", "weknora:space-kb:base", 17000000, "")
+	var rows []struct {
+		ID, Pid int64
+		Type    int8
+		Code    string
+	}
+	if err := tx.Table("t_sys_resource").Select("id,pid,type,code").Where("id = ? OR code = ?", resource.Id, resource.Code).Find(&rows).Error; err != nil {
+		return err
+	}
+	for _, row := range rows {
+		if row.ID != resource.Id || row.Pid != resource.Pid || row.Type != resource.Typ || row.Code != resource.Code {
+			return fmt.Errorf("weknora resource code %s conflicts with existing registration", resource.Code)
+		}
+	}
+	return migrationx.InsertResource(tx, resource)
 }

@@ -63,6 +63,7 @@ func (a *API) ReqConfs() *req.Confs {
 		req.NewGet(instance+"/spaces", a.spaces).RequiredPermissionCode("weknora:space:base"),
 		req.NewGet(instance+"/spaces/:tenantId/members", a.members).RequiredPermissionCode("weknora:space-member:base"),
 		req.NewGet(instance+"/spaces/:tenantId/owners", a.owners).RequiredPermissionCode("weknora:space-member:base"),
+		req.NewGet(instance+"/spaces/:tenantId/knowledge-bases", a.knowledgeBases).RequiredPermissionCode("weknora:space-kb:base"),
 		req.NewGet(instance+"/spaces/:tenantId/agents", a.agents).RequiredPermissionCode("weknora:space-agent:base"),
 		req.NewGet(users, a.users).RequiredPermissionCode("weknora:user:base"),
 		req.NewPost(users+"/prepare", a.prepare).RequiredPermissionCode("weknora:user:prepare").Log(req.NewLogSaveI(imsg.LogPrepare)),
@@ -361,5 +362,11 @@ func (a *API) owners(rc *req.Ctx) {
 func (a *API) agents(rc *req.Ctx) {
 	rc.Header("Cache-Control", "no-store")
 	v, err := a.Service.Agents(rc.MetaCtx, id(rc), tenantID(rc))
+	directoryRespond(rc, v, err)
+}
+
+func (a *API) knowledgeBases(rc *req.Ctx) {
+	rc.Header("Cache-Control", "no-store")
+	v, err := a.Service.KnowledgeBases(rc.MetaCtx, id(rc), tenantID(rc))
 	directoryRespond(rc, v, err)
 }

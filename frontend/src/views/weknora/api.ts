@@ -155,6 +155,7 @@ export const weknoraApi = {
     spaces: Api.newGet<DirectoryPage<Space>, InstanceRef & { keyword?: string; tenantId?: string; page: number; pageSize: number }>(`${instance}/spaces`),
     members: Api.newGet<{ members: SpaceMember[]; total: number; page: number; pageSize: number }, InstanceRef & { tenantId: string; q?: string; page: number; pageSize: number }>(`${instance}/spaces/{tenantId}/members`),
     owners: Api.newGet<{ owners: SpaceMember[] }, InstanceRef & { tenantId: string }>(`${instance}/spaces/{tenantId}/owners`),
+    knowledgeBases: Api.newGet<{ knowledgeBases: SpaceKnowledgeBase[] }, InstanceRef & { tenantId: string }>(`${instance}/spaces/{tenantId}/knowledge-bases`),
     agents: Api.newGet<{ agents: SpaceAgent[] }, InstanceRef & { tenantId: string }>(`${instance}/spaces/{tenantId}/agents`),
     hosts: Api.newGet<PageResult<{ id: string; name: string; ip: string }>, PageQuery>('/weknora/hosts'),
     list: Api.newGet<PageResult<InstanceView>, PageQuery>(instances),
@@ -173,3 +174,5 @@ export const weknoraApi = {
     reconcile: Api.newPost<Operation, OperationInput>(`${instance}/users/reconcile`),
     operations: Api.newGet<PageResult<Operation>, InstanceRef & PageQuery>(`${instance}/operations`),
 };
+
+export interface SpaceKnowledgeBase { id: string; name: string; type: string; creator: string; createdAt: string; updatedAt: string }

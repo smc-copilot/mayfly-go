@@ -142,3 +142,18 @@ func (s *Service) Agents(ctx context.Context, id, tenant uint64) (integration.Ag
 	}
 	return d.Agents(ctx, key, tenant)
 }
+
+func (s *Service) KnowledgeBases(ctx context.Context, id, tenant uint64) (integration.KnowledgeBases, error) {
+	if tenant == 0 {
+		return integration.KnowledgeBases{}, ErrInvalid
+	}
+	remote, key, err := s.platformReader(ctx, id)
+	if err != nil {
+		return integration.KnowledgeBases{}, err
+	}
+	reader, ok := remote.(integration.KnowledgeBaseRemote)
+	if !ok {
+		return integration.KnowledgeBases{}, ErrAPIUnsupported
+	}
+	return reader.KnowledgeBases(ctx, key, tenant)
+}

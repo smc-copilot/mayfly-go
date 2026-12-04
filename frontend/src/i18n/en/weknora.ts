@@ -1,6 +1,14 @@
 export default {
     weknora: {
         directory: {
+            knowledgeBases: 'Knowledge bases',
+            kbName: 'Knowledge base name',
+            kbType: 'Type',
+            kbCreator: 'Creator',
+            kbCreated: 'Created at',
+            kbUpdated: 'Updated at',
+            kbPermissionHint: 'The platform API key needs the retrieve capability to list knowledge bases.',
+
             loading: 'Loading…',
             noOwners: 'No active owners',
             enums: {

@@ -1,6 +1,14 @@
 export default {
     weknora: {
         directory: {
+            knowledgeBases: '知识库',
+            kbName: '知识库名称',
+            kbType: '类型',
+            kbCreator: '创建者',
+            kbCreated: '创建时间',
+            kbUpdated: '更新时间',
+            kbPermissionHint: '平台 API Key 需要 retrieve（检索）权限才能查看知识库。',
+
             loading: '加载中…',
             noOwners: '没有有效所有者',
             enums: {

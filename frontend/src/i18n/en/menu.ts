@@ -259,6 +259,7 @@ export default {
         weknoraSpaceBase: 'WeKnora spaces - View',
         weknoraSpaceMemberBase: 'WeKnora space members - View',
         weknoraSpaceAgentBase: 'WeKnora space agents - View',
+        weknoraSpaceKBBase: 'View space knowledge bases',
         weknoraInstanceBase: 'WeKnora instances - View',
         weknoraInstanceSave: 'WeKnora instances - Save',
         weknoraInstanceDel: 'WeKnora instances - Remove',

@@ -259,6 +259,7 @@ export default {
         weknoraSpaceBase: 'WeKnora 空间-查看',
         weknoraSpaceMemberBase: 'WeKnora 空间成员-查看',
         weknoraSpaceAgentBase: 'WeKnora 空间智能体-查看',
+        weknoraSpaceKBBase: '查看空间知识库',
         weknoraInstanceBase: 'WeKnora 实例-查看',
         weknoraInstanceSave: 'WeKnora 实例-保存',
         weknoraInstanceDel: 'WeKnora 实例-移除登记',

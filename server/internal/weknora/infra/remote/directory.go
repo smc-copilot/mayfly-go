@@ -176,3 +176,48 @@ func (c *Client) getDirectoryAgents(ctx context.Context, key string, tenant uint
 	}
 	return decodeJSONWithLimit(res.Body, target, errTooLarge)
 }
+
+func (c *Client) KnowledgeBases(ctx context.Context, key string, tenant uint64) (integration.KnowledgeBases, error) {
+	if !validCredential(key) || tenant == 0 {
+		return integration.KnowledgeBases{}, errAuthFailed
+	}
+	var reply struct {
+		Success bool `json:"success"`
+		Data    []struct {
+			ID          string  `json:"id"`
+			TenantID    *uint64 `json:"tenant_id"`
+			Name        string  `json:"name"`
+			Type        string  `json:"type"`
+			CreatorID   string  `json:"creator_id"`
+			CreatorName string  `json:"creator_name"`
+			CreatedAt   string  `json:"created_at"`
+			UpdatedAt   string  `json:"updated_at"`
+		} `json:"data"`
+	}
+	res, err := c.request(ctx, http.MethodGet, api+"/knowledge-bases", nil, apiKey(key, tenant), nil)
+	if err != nil {
+		return integration.KnowledgeBases{}, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return integration.KnowledgeBases{}, responseError(res.StatusCode)
+	}
+	if err = decodeJSONWithLimit(res.Body, &reply, errTooLarge); err != nil {
+		return integration.KnowledgeBases{}, err
+	}
+	if !reply.Success || reply.Data == nil {
+		return integration.KnowledgeBases{}, errUnexpected
+	}
+	out := integration.KnowledgeBases{KnowledgeBases: make([]integration.KnowledgeBase, 0, len(reply.Data))}
+	for _, v := range reply.Data {
+		if v.ID == "" || v.TenantID == nil || *v.TenantID != tenant {
+			return integration.KnowledgeBases{}, errUnexpected
+		}
+		creator := v.CreatorName
+		if creator == "" {
+			creator = v.CreatorID
+		}
+		out.KnowledgeBases = append(out.KnowledgeBases, integration.KnowledgeBase{ID: v.ID, Name: v.Name, Type: v.Type, Creator: creator, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt})
+	}
+	return out, nil
+}

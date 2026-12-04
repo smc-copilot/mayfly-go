@@ -67,6 +67,18 @@
                         @current-change="loadMembers"
                     />
                 </el-tab-pane>
+                <el-tab-pane v-if="canKnowledgeBases" :label="$t('weknora.directory.knowledgeBases')" name="knowledgeBases">
+                    <el-alert v-if="panelError" :title="panelError" type="error" :closable="false" />
+                    <el-alert v-if="knowledgePermissionDenied" :title="$t('weknora.directory.kbPermissionHint')" type="info" :closable="false" />
+                    <div v-if="panelLoading">{{ $t('weknora.directory.loading') }}</div>
+                    <el-table v-if="!panelError && !panelLoading" :data="knowledgeBases" :empty-text="$t('common.empty')">
+                        <el-table-column prop="name" :label="$t('weknora.directory.kbName')" />
+                        <el-table-column prop="type" :label="$t('weknora.directory.kbType')" />
+                        <el-table-column prop="creator" :label="$t('weknora.directory.kbCreator')" />
+                        <el-table-column :label="$t('weknora.directory.kbCreated')"><template #default="{ row }">{{ formatTime(row.createdAt) }}</template></el-table-column>
+                        <el-table-column :label="$t('weknora.directory.kbUpdated')"><template #default="{ row }">{{ formatTime(row.updatedAt) }}</template></el-table-column>
+                    </el-table>
+                </el-tab-pane>
                 <el-tab-pane v-if="canAgents" :label="$t('weknora.directory.agents')" name="agents">
                     <el-alert v-if="panelError" :title="panelError" type="error" :closable="false" />
                     <div v-if="panelLoading">{{ $t('weknora.directory.loading') }}</div>
@@ -83,17 +95,17 @@
                     </el-table>
                 </el-tab-pane>
             </el-tabs>
-            <el-alert v-if="!canMembers && !canAgents" :title="$t('weknora.directory.noPanels')" type="info" :closable="false" />
+            <el-alert v-if="!canMembers && !canAgents && !canKnowledgeBases" :title="$t('weknora.directory.noPanels')" type="info" :closable="false" />
         </el-drawer>
     </section>
 </template>
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { weknoraApi, type InstanceView, type Space, type SpaceAgent, type SpaceMember } from './api';
+import { weknoraApi, type InstanceView, type Space, type SpaceAgent, type SpaceMember, type SpaceKnowledgeBase } from './api';
 import { formatTime } from './presentation';
 import { directoryError } from './directoryError';
-const props = defineProps<{ instance: InstanceView; canMembers: boolean; canAgents: boolean }>();
+const props = defineProps<{ instance: InstanceView; canMembers: boolean; canAgents: boolean; canKnowledgeBases?: boolean }>();
 const { t, te } = useI18n();
 function enumLabel(kind: string, value: string) {
     const key = `weknora.directory.enums.${kind}.${value}`;
@@ -113,11 +125,13 @@ const panel = ref('');
 const members = ref<SpaceMember[]>([]);
 const owners = ref<SpaceMember[]>([]);
 const agents = ref<SpaceAgent[]>([]);
+const knowledgeBases = ref<SpaceKnowledgeBase[]>([]);
 const memberPage = ref(1);
 const memberTotal = ref(0);
 const memberQuery = ref('');
 const panelLoading = ref(false);
 const panelError = ref('');
+const knowledgePermissionDenied = ref(false);
 const ownersError = ref('');
 const ownersLoading = ref(false);
 let listGeneration = 0;
@@ -148,6 +162,7 @@ watch(panel, () => {
     panelGeneration++;
     members.value = [];
     agents.value = [];
+    knowledgeBases.value = [];
     panelError.value = '';
     panelLoading.value = false;
     if (!selected.value || !drawer.value) return;
@@ -155,6 +170,7 @@ watch(panel, () => {
         void loadMembers();
         void loadOwners();
     } else if (panel.value === 'agents' && props.canAgents) void loadAgents();
+    else if (panel.value === 'knowledgeBases' && props.canKnowledgeBases) void loadKnowledgeBases();
 });
 function search() {
     page.value = 1;
@@ -191,6 +207,7 @@ function openSpace(space: Space) {
     members.value = [];
     owners.value = [];
     agents.value = [];
+    knowledgeBases.value = [];
     memberPage.value = 1;
     memberTotal.value = 0;
     memberQuery.value = '';
@@ -198,12 +215,13 @@ function openSpace(space: Space) {
     ownersError.value = '';
     ownersLoading.value = false;
     panelLoading.value = false;
-    const first = props.canMembers ? 'members' : props.canAgents ? 'agents' : '';
+    const first = props.canMembers ? 'members' : props.canAgents ? 'agents' : props.canKnowledgeBases ? 'knowledgeBases' : '';
     if (panel.value === first) {
         if (first === 'members') {
             void loadMembers();
             void loadOwners();
         } else if (first === 'agents') void loadAgents();
+        else if (first === 'knowledgeBases') void loadKnowledgeBases();
     } else panel.value = first;
 }
 function closeSpace() {
@@ -214,6 +232,7 @@ function closeSpace() {
     members.value = [];
     owners.value = [];
     agents.value = [];
+    knowledgeBases.value = [];
 }
 function searchMembers() {
     memberPage.value = 1;
@@ -262,6 +281,8 @@ async function loadAgents() {
     if (!selected.value || !props.canAgents) return;
     const current = ++panelGeneration;
     agents.value = [];
+    knowledgeBases.value = [];
+    knowledgePermissionDenied.value = false;
     panelLoading.value = true;
     panelError.value = '';
     try {
@@ -269,6 +290,26 @@ async function loadAgents() {
         if (current === panelGeneration) agents.value = data.agents ?? [];
     } catch (err) {
         if (current === panelGeneration) panelError.value = directoryError(err, t);
+    } finally {
+        if (current === panelGeneration) panelLoading.value = false;
+    }
+}
+
+async function loadKnowledgeBases() {
+    if (!selected.value || !props.canKnowledgeBases) return;
+    const current = ++panelGeneration;
+    knowledgeBases.value = [];
+    knowledgePermissionDenied.value = false;
+    panelLoading.value = true;
+    panelError.value = '';
+    try {
+        const data = await weknoraApi.knowledgeBases.request({ id: props.instance.id, tenantId: selected.value.id });
+        if (current === panelGeneration) knowledgeBases.value = data.knowledgeBases;
+    } catch (err) {
+        if (current === panelGeneration) {
+            panelError.value = directoryError(err, t);
+            knowledgePermissionDenied.value = (err as { code?: number } | null)?.code === 611;
+        }
     } finally {
         if (current === panelGeneration) panelLoading.value = false;
     }

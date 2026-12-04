@@ -114,3 +114,17 @@ func TestWeKnoraDirectoryResourceUpgrade(t *testing.T) {
 		require.EqualValues(t, 1, count, code)
 	}
 }
+
+func TestWeKnoraSpaceKBResourceUpgrade(t *testing.T) {
+ db,err:=gorm.Open(sqlite.Open(":memory:"),&gorm.Config{})
+ require.NoError(t,err)
+ raw,err:=db.DB();require.NoError(t,err)
+ t.Cleanup(func(){require.NoError(t,raw.Close())})
+ require.NoError(t,db.AutoMigrate(&sysentity.Resource{}))
+ require.NoError(t,migrateWeKnoraResources(db))
+ require.NoError(t,migrateWeKnoraDirectoryResources(db))
+ for range 2 {require.NoError(t,migrateWeKnoraSpaceKBResource(db))}
+ var count int64
+ require.NoError(t,db.Table("t_sys_resource").Where("code = ? AND pid = ? AND is_deleted = 0","weknora:space-kb:base",1750040002).Count(&count).Error)
+ require.EqualValues(t,1,count)
+}

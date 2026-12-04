@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { InstanceView } from './api';
 import SpacesPanel from './SpacesPanel.vue';
 
-const mock = vi.hoisted(() => ({ spaces: vi.fn(), members: vi.fn(), agents: vi.fn(), owners: vi.fn() }));
+const mock = vi.hoisted(() => ({ spaces: vi.fn(), members: vi.fn(), agents: vi.fn(), owners: vi.fn(), knowledgeBases: vi.fn() }));
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key, te: () => false }) }));
 vi.mock('./api', () => ({ weknoraApi: Object.fromEntries(Object.entries(mock).map(([key, request]) => [key, { request }])) }));
 const Slot = { template: '<div><slot /></div>' };
@@ -120,4 +120,26 @@ describe('space directory', () => {
         wrapper.unmount();
     });
 
+
+    it('loads knowledge bases only for the selected space and ignores late results', async () => {
+        let resolveFirst!: (value: unknown) => void;
+        mock.spaces.mockResolvedValue({ items: [{ id: '1', name: 'A' }, { id: '2', name: 'B' }], total: 2 });
+        mock.knowledgeBases.mockImplementation(({ tenantId }) => tenantId === '1'
+            ? new Promise((resolve) => { resolveFirst = resolve; })
+            : Promise.resolve({ knowledgeBases: [{ id: 'b', name: 'B knowledge base' }] }));
+        const wrapper = mount(SpacesPanel, {
+            props: { instance: { id: '10', enabled: true } as InstanceView, canMembers: false, canAgents: false, canKnowledgeBases: true },
+            global: { mocks: { $t: (key: string) => key }, directives: { loading: () => undefined },
+                stubs: { ElTable: Table, ElTableColumn: true, ElButton: Button, ElDrawer: Slot, ElTabs: Slot, ElTabPane: Slot, ElInput: true, ElPagination: true, ElAlert: true } },
+        });
+        await flushPromises();
+        await wrapper.findAll('button').find((b) => b.text() === 'A')!.trigger('click');
+        await wrapper.findAll('button').find((b) => b.text() === 'B')!.trigger('click');
+        await flushPromises();
+        expect(mock.knowledgeBases).toHaveBeenLastCalledWith({ id: '10', tenantId: '2' });
+        resolveFirst({ knowledgeBases: [{ id: 'a', name: 'stale' }] });
+        await flushPromises();
+        expect(wrapper.text()).not.toContain('stale');
+        wrapper.unmount();
+    });
 });

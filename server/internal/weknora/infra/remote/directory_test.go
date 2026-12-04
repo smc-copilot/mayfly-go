@@ -100,3 +100,29 @@ func TestOtherResponsesPreserveSizeError(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestKnowledgeBasesScoped(t *testing.T) {
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/weknora/api/v1/knowledge-bases" || r.Header.Get("X-Tenant-ID") != "42" || r.Header.Get("X-API-Key") != "key" {
+			t.Error("wrong scope")
+		}
+		writeReply(t, w, `{"success":true,"data":[{"id":"kb1","tenant_id":42,"name":"Docs","type":"document","creator_name":"Alice","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-02T00:00:00Z","config":{"secret":"hidden"}}]}`)
+	})
+	out, err := c.KnowledgeBases(context.Background(), "key", 42)
+	if err != nil || len(out.KnowledgeBases) != 1 || out.KnowledgeBases[0].Name != "Docs" {
+		t.Fatalf("result=%+v err=%v", out, err)
+	}
+	b, err := json.Marshal(out)
+	if err != nil || strings.Contains(string(b), "hidden") {
+		t.Fatalf("exposed fields %s %v", b, err)
+	}
+}
+func TestKnowledgeBasesRejectWrongTenant(t *testing.T) {
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		writeReply(t, w, `{"success":true,"data":[{"id":"kb1","tenant_id":43}]}`)
+	})
+	_, err := c.KnowledgeBases(context.Background(), "key", 42)
+	if integration.Status(err) != "unexpected" {
+		t.Fatalf("got %v", err)
+	}
+}

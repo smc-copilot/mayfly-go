@@ -87,6 +87,10 @@ func TestDirectoryDeniedBeforeRemote(t *testing.T) {
 	if !errors.Is(err, integration.ErrDenied) {
 		t.Fatalf("agents: %v", err)
 	}
+	_, err = s.KnowledgeBases(ctx, 1, 42)
+	if !errors.Is(err, integration.ErrDenied) {
+		t.Fatalf("knowledge bases: %v", err)
+	}
 	if calls != 0 {
 		t.Fatalf("upstream factory called %d times", calls)
 	}
