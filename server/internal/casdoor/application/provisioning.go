@@ -85,9 +85,13 @@ func (s *ServiceManager) ResolveProvisioningUser(ctx context.Context, serviceID,
 	if !allowsApplicationTag(app.Tags, user.Tag) {
 		return nil, errorx.NewBizI(ctx, imsg.ErrProvisioningAdmissionUnverified)
 	}
-	permissions, err := reader.ApplicationPermissions(ctx)
-	if err != nil || !allowsDefaultApplicationAdmission(permissions, org.Name, app.Name) {
-		return nil, errorx.NewBizI(ctx, imsg.ErrProvisioningAdmissionUnverified)
+	// Casdoor CheckLoginPermission admits organization administrators before evaluating
+	// application permission rules. Only the scoped live account can supply this proof.
+	if user.IsAdmin == nil || !*user.IsAdmin {
+		permissions, err := reader.ApplicationPermissions(ctx)
+		if err != nil || !allowsDefaultApplicationAdmission(permissions, org.Name, app.Name) {
+			return nil, errorx.NewBizI(ctx, imsg.ErrProvisioningAdmissionUnverified)
+		}
 	}
 	return &ProvisioningUser{
 		ObjectID: snapshot.ObjectId, SourceID: user.ID, Username: user.Name,

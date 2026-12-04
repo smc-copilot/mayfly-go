@@ -29,7 +29,7 @@
 
 <script setup vapor lang="ts" name="app">
 import { onMounted, nextTick, watch, computed, defineAsyncComponent } from 'vue';
-import { useRoute } from 'vue-router';
+import { RouterView, useRoute } from 'vue-router';
 import { storeToRefs } from 'pinia';
 import { useThemeConfig } from '@/store/themeConfig';
 import { useIntervalFn } from '@vueuse/core';

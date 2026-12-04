@@ -29,6 +29,10 @@ func TestResolveProvisioningUserRequiresLiveScopedEvidence(t *testing.T) {
 		deny  bool
 	}{
 		{name: "verified member without applicable rules"},
+		{name: "live organization administrator with applicable application rule", user: `{"owner":"org","name":"alice","id":"raw-user-id","email":"alice@example.org","emailVerified":true,"isForbidden":false,"isDeleted":false,"isAdmin":true,"ipWhitelist":""}`, rules: `[{"owner":"org","name":"allow-group","resourceType":"Application","resources":["*"],"isEnabled":true,"state":"Approved"}]`},
+		{name: "administrator still requires verified email", user: `{"owner":"org","name":"alice","id":"raw-user-id","email":"alice@example.org","emailVerified":false,"isForbidden":false,"isDeleted":false,"isAdmin":true,"ipWhitelist":""}`, rules: `[{"owner":"org","name":"allow-group","resourceType":"Application","resources":["*"],"isEnabled":true,"state":"Approved"}]`, deny: true},
+		{name: "non administrator with applicable rule remains unverified", user: `{"owner":"org","name":"alice","id":"raw-user-id","email":"alice@example.org","emailVerified":true,"isForbidden":false,"isDeleted":false,"isAdmin":false,"ipWhitelist":""}`, rules: `[{"owner":"org","name":"allow-group","resourceType":"Application","resources":["*"],"isEnabled":true,"state":"Approved"}]`, deny: true},
+
 		{name: "unverified email", user: `{"owner":"org","name":"alice","id":"raw-user-id","email":"alice@example.org","emailVerified":false,"isForbidden":false,"isDeleted":false,"ipWhitelist":""}`, deny: true},
 		{name: "recreated source account", user: `{"owner":"org","name":"alice","id":"recreated","email":"alice@example.org","emailVerified":true,"isForbidden":false,"isDeleted":false,"ipWhitelist":""}`, deny: true},
 		{name: "missing enabled evidence", user: `{"owner":"org","name":"alice","id":"raw-user-id","email":"alice@example.org","emailVerified":true,"isDeleted":false,"ipWhitelist":""}`, deny: true},

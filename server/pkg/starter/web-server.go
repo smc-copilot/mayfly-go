@@ -105,6 +105,10 @@ func setStatic(router *gin.Engine, serverConfig ServerConf, staticRouter *Static
 	fileServer := http.FileServer(http.FS(staticRouter.Fs))
 	handler := WrapStaticHandler(http.StripPrefix(contextPath, fileServer))
 	for _, p := range staticRouter.Paths {
+		// HTML 入口统一走下方配置注入与缓存处理，避免升级后引用旧资源。
+		if p == "/" || p == "/index.html" {
+			continue
+		}
 		router.GET(contextPath+p, handler)
 	}
 
@@ -168,6 +172,7 @@ func setStatic(router *gin.Engine, serverConfig ServerConf, staticRouter *Static
 				html = strings.Replace(html, `<base href="/" />`, `<base href="`+contextPath+`/" />`, 1)
 			}
 
+			c.Header("Cache-Control", "no-cache")
 			c.Header("Content-Type", "text/html; charset=utf-8")
 			c.Writer.Write([]byte(html))
 			return
@@ -179,7 +184,11 @@ func setStatic(router *gin.Engine, serverConfig ServerConf, staticRouter *Static
 
 func WrapStaticHandler(h http.Handler) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		c.Writer.Header().Set("Cache-Control", `public, max-age=31536000`)
+		cacheControl := "public, max-age=31536000"
+		if strings.HasSuffix(c.Request.URL.Path, "/config.js") {
+			cacheControl = "no-cache"
+		}
+		c.Header("Cache-Control", cacheControl)
 		h.ServeHTTP(c.Writer, c.Request)
 	}
 }

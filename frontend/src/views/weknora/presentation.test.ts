@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deploymentVariables, normalizedManagementEndpoint, operationAction, safeProductUrl } from './presentation';
+import { isWeKnoraAccessToken, deploymentVariables, normalizedManagementEndpoint, operationAction, safeProductUrl } from './presentation';
 import { queueState, queueTotals } from './observability';
 
 describe('WeKnora instance presentation', () => {
@@ -33,5 +33,16 @@ describe('WeKnora instance presentation', () => {
         expect(operationAction({ state: 'session_expired', attempted: false, canAct: true })).toBe('execute');
         expect(operationAction({ state: 'running', attempted: true, canAct: false })).toBeUndefined();
         expect(operationAction({ state: 'complete', attempted: true, canAct: true })).toBeUndefined();
+    });
+});
+
+describe('WeKnora administrator access token input', () => {
+    const jwt = (header: unknown, payload: unknown) => [btoa(JSON.stringify(header)), btoa(JSON.stringify(payload)), 'test-signature'].map((value) => value.replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')).join('.');
+    it('accepts login access tokens and rejects error messages, API keys and refresh tokens', () => {
+        const token = jwt({ alg: 'HS256', typ: 'JWT' }, { type: 'access', user_id: 'admin' });
+        expect(isWeKnoraAccessToken(token)).toBe(true);
+        for (const value of ['', '初始化请求未返回结果。', 'sk-platform-key', `Bearer ${token}`, 'broken.payload.signature', jwt({ alg: 'none' }, { type: 'access', user_id: 'admin' }), jwt({ alg: 'HS256' }, { type: 'refresh', user_id: 'admin' })]) {
+            expect(isWeKnoraAccessToken(value)).toBe(false);
+        }
     });
 });

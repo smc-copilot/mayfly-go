@@ -93,6 +93,12 @@ export interface Operation {
     updatedAt: string;
 }
 
+export interface RegisteredUser { id: string; username: string; email: string; isAdmin: boolean; status: boolean; createdAt: string }
+export interface Space { id: string; name: string; status: string }
+export interface SpaceMember { userId: string; username: string; email: string; role: string; status: string; joinedAt: string }
+export interface SpaceAgent { id: string; name: string; isBuiltin: boolean; creator: string; updatedAt: string; disabled: boolean }
+export interface DirectoryPage<T> { total: number; page: number; pageSize: number; items: T[] }
+
 type InstanceRef = { id: string };
 export interface RuntimeQueue {
     name: string;
@@ -145,6 +151,11 @@ const instances = '/weknora/instances';
 const instance = `${instances}/{id}`;
 
 export const weknoraApi = {
+    registeredUsers: Api.newPost<{ users: RegisteredUser[]; offset: number; limit: number; hasMore: boolean }, InstanceRef & { accessToken: string; offset: number; limit: number }>(`${instance}/registered-users/query`),
+    spaces: Api.newGet<DirectoryPage<Space>, InstanceRef & { keyword?: string; tenantId?: string; page: number; pageSize: number }>(`${instance}/spaces`),
+    members: Api.newGet<{ members: SpaceMember[]; total: number; page: number; pageSize: number }, InstanceRef & { tenantId: string; q?: string; page: number; pageSize: number }>(`${instance}/spaces/{tenantId}/members`),
+    owners: Api.newGet<{ owners: SpaceMember[] }, InstanceRef & { tenantId: string }>(`${instance}/spaces/{tenantId}/owners`),
+    agents: Api.newGet<{ agents: SpaceAgent[] }, InstanceRef & { tenantId: string }>(`${instance}/spaces/{tenantId}/agents`),
     hosts: Api.newGet<PageResult<{ id: string; name: string; ip: string }>, PageQuery>('/weknora/hosts'),
     list: Api.newGet<PageResult<InstanceView>, PageQuery>(instances),
     save: Api.newPost<InstanceView, InstanceInput>(instances),

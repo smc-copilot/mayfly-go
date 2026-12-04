@@ -35,6 +35,12 @@
             <el-tab-pane v-if="hasPerm('weknora:langfuse:base')" :label="$t('weknora.langfuse')" name="langfuse" lazy>
                 <LangfusePanel v-if="tab === 'langfuse'" :instance="detail" :can-save="hasPerm('weknora:langfuse:save')" :can-test="hasPerm('weknora:langfuse:test')" @changed="acceptDetail" />
             </el-tab-pane>
+            <el-tab-pane v-if="hasPerm('weknora:registered-user:base')" :label="$t('weknora.directory.registeredUsers')" name="registered" lazy>
+                <RegisteredUsersPanel v-if="tab === 'registered'" :instance="detail" />
+            </el-tab-pane>
+            <el-tab-pane v-if="hasPerm('weknora:space:base')" :label="$t('weknora.directory.spaces')" name="spaces" lazy>
+                <SpacesPanel v-if="tab === 'spaces'" :instance="detail" :can-members="hasPerm('weknora:space-member:base')" :can-agents="hasPerm('weknora:space-agent:base')" />
+            </el-tab-pane>
             <el-tab-pane v-if="hasPerm('weknora:user:base')" :label="$t('weknora.provisioning')" name="users" lazy>
                 <ProvisioningPanel v-if="tab === 'users'" mode="users" :instance="detail" :can-prepare="hasPerm('weknora:user:prepare')" :can-provision="hasPerm('weknora:user:provision')" />
             </el-tab-pane>
@@ -55,6 +61,8 @@ import CheckResults from './CheckResults.vue';
 import LangfusePanel from './LangfusePanel.vue';
 import ProvisioningPanel from './ProvisioningPanel.vue';
 import RuntimeQueuesPanel from './RuntimeQueuesPanel.vue';
+import RegisteredUsersPanel from './RegisteredUsersPanel.vue';
+import SpacesPanel from './SpacesPanel.vue';
 import { safeProductUrl } from './presentation';
 
 const route = useRoute();

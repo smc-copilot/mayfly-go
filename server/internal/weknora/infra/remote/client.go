@@ -28,6 +28,7 @@ const (
 	errRateLimited   = integration.StatusError("rate_limited")
 	errFailed        = integration.StatusError("failed")
 	errUnexpected    = integration.StatusError("unexpected")
+	errTooLarge      = integration.StatusError("response_too_large")
 	errConflict      = integration.StatusError("conflict")
 	errNetworkDenied = integration.StatusError("network_denied")
 	errTransport     = integration.StatusError("transport_failed")
@@ -167,12 +168,19 @@ func responseError(status int) error {
 }
 
 func decodeJSON(reader io.Reader, target any) error {
+	return decodeJSONWithLimit(reader, target, errUnexpected)
+}
+
+func decodeJSONWithLimit(reader io.Reader, target any, limitError error) error {
 	data, err := io.ReadAll(io.LimitReader(reader, maxResponseSize+1))
 	if err != nil {
 		return errFailed
 	}
 	defer clear(data)
-	if len(data) > maxResponseSize || json.Unmarshal(data, target) != nil {
+	if len(data) > maxResponseSize {
+		return limitError
+	}
+	if json.Unmarshal(data, target) != nil {
 		return errUnexpected
 	}
 	return nil

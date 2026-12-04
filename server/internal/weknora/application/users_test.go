@@ -142,6 +142,9 @@ func TestProvisionIsIdempotentAndRecordsPersonalSpace(t *testing.T) {
 	if err != nil || first.State != "complete" || first.PersonalTenantID != 42 {
 		t.Fatalf("execute: %+v %v", first, err)
 	}
+	if op.Email != "alice@example.test" || u.user == nil || u.user.Email != "alice@example.test" || u.user.Username != "alice" {
+		t.Fatal("开户必须将核验后的 Casdoor 邮箱和账号传给 WeKnora")
+	}
 	replay, err := s.RunOperation(ctx, 1, op.ID, "token", false)
 	if err != nil || replay.TargetUserID != first.TargetUserID || u.creates != 1 {
 		t.Fatalf("replay: %+v %v writes=%d", replay, err, u.creates)

@@ -956,7 +956,41 @@ func v1123() []*gormigrate.Migration {
 			Migrate:  migrateWeKnoraObservabilityResources,
 			Rollback: migrationx.NoopRollback,
 		},
+		{
+			ID:       "v1.12.3-weknora-directory-resources",
+			Migrate:  migrateWeKnoraDirectoryResources,
+			Rollback: migrationx.NoopRollback,
+		},
 	}
+}
+
+func migrateWeKnoraDirectoryResources(tx *gorm.DB) error {
+	const listID = 1750040002
+	resources := []migrationx.ResourceDef{
+		migrationx.Resource(1750040022, listID, "Weknora1/Inst0001/Action13/", 2, "menu.weknoraRegisteredUserBase", "weknora:registered-user:base", 13000000, ""),
+		migrationx.Resource(1750040023, listID, "Weknora1/Inst0001/Action14/", 2, "menu.weknoraSpaceBase", "weknora:space:base", 14000000, ""),
+		migrationx.Resource(1750040024, listID, "Weknora1/Inst0001/Action15/", 2, "menu.weknoraSpaceMemberBase", "weknora:space-member:base", 15000000, ""),
+		migrationx.Resource(1750040025, listID, "Weknora1/Inst0001/Action16/", 2, "menu.weknoraSpaceAgentBase", "weknora:space-agent:base", 16000000, ""),
+	}
+	for _, resource := range resources {
+		var rows []struct {
+			ID, Pid int64
+			Type    int8
+			Code    string
+		}
+		if err := tx.Table("t_sys_resource").Select("id,pid,type,code").Where("id = ? OR code = ?", resource.Id, resource.Code).Find(&rows).Error; err != nil {
+			return err
+		}
+		for _, row := range rows {
+			if row.ID != resource.Id || row.Pid != resource.Pid || row.Type != resource.Typ || row.Code != resource.Code {
+				return fmt.Errorf("weknora resource code %s conflicts with existing registration", resource.Code)
+			}
+		}
+		if err := migrationx.InsertResource(tx, resource); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func migrateWeKnoraObservabilityResources(tx *gorm.DB) error {

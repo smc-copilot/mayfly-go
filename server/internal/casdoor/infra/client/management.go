@@ -55,6 +55,7 @@ func (c *ManagementClient) PatchApplication(ctx context.Context, app Application
 }
 
 type UserDetail struct {
+	IsAdmin       *bool   `json:"isAdmin,omitempty"`
 	Owner         string  `json:"owner"`
 	Name          string  `json:"name"`
 	Id            string  `json:"id"`

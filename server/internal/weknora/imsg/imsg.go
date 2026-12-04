@@ -36,10 +36,21 @@ const (
 	AdminKeyContract
 	AdminKeyUnavailable
 	AdminKeyAuditStage
+	DirectoryAuth
+	DirectoryForbidden
+	DirectoryUnsupported
+	DirectoryTooLarge
+	DirectoryFailure
 )
 
 func init() {
 	i18n.AppendLangMsg(i18n.Zh_CN, map[i18n.MsgId]string{
+		DirectoryAuth:        "WeKnora 凭据无效或已过期",
+		DirectoryForbidden:   "WeKnora 凭据缺少此目录的访问权限",
+		DirectoryUnsupported: "当前 WeKnora 版本不支持此目录接口",
+		DirectoryTooLarge:    "WeKnora 返回的数据超过大小限制",
+		DirectoryFailure:     "读取 WeKnora 目录失败，请检查服务和网络",
+
 		Invalid:               "WeKnora 配置或请求参数无效",
 		Denied:                "无权访问该 WeKnora 实例或操作",
 		Missing:               "WeKnora 记录不存在",
@@ -71,6 +82,12 @@ func init() {
 		LogPrepare: "预检 WeKnora 开户", LogProvision: "执行 WeKnora 预开户", LogReconcile: "核对 WeKnora 预开户",
 	})
 	i18n.AppendLangMsg(i18n.En, map[i18n.MsgId]string{
+		DirectoryAuth:        "The WeKnora credential is invalid or expired",
+		DirectoryForbidden:   "The WeKnora credential lacks permission for this directory",
+		DirectoryUnsupported: "This WeKnora version does not support the directory endpoint",
+		DirectoryTooLarge:    "The WeKnora response exceeds the size limit",
+		DirectoryFailure:     "Could not read the WeKnora directory. Check the service and network.",
+
 		Invalid:               "Invalid WeKnora settings or request",
 		Denied:                "You do not have access to this WeKnora instance or operation",
 		Missing:               "The WeKnora record was not found",

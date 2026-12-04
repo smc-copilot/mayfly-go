@@ -25,11 +25,12 @@
             <el-form-item :label="$t('weknora.accessToken')" required>
                 <el-input v-model="accessToken" type="password" autocomplete="off" spellcheck="false" :disabled="busy" />
                 <p class="mt-1 text-xs text-[var(--el-text-color-secondary)]">{{ $t('weknora.batchAccessTokenHelp') }}</p>
+                <p v-if="accessToken.trim() && !validAccessToken" role="alert" class="text-xs text-[var(--el-color-danger)]">{{ $t('weknora.invalidAccessToken') }}</p>
             </el-form-item>
         </el-form>
         <template #footer>
             <el-button :disabled="busy" @click="visible = false">{{ $t('common.close') }}</el-button>
-            <el-button v-if="canSubmit" type="primary" :loading="busy" :disabled="!accessToken.trim()" @click="submit">
+            <el-button v-if="canSubmit" type="primary" :loading="busy" :disabled="!validAccessToken" @click="submit">
                 {{ stage === 'preview' ? $t('weknora.batchPreview') : $t('weknora.batchExecute', { count: executable.length }) }}
             </el-button>
         </template>
@@ -39,7 +40,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { weknoraApi, type Operation, type SourceUser } from './api';
-import { operationAction, statusTag } from './presentation';
+import { operationAction, statusTag, isWeKnoraAccessToken } from './presentation';
 
 const props = defineProps<{ instanceId: string; users: SourceUser[] }>();
 const emit = defineEmits<{ closed: [] }>();
@@ -49,6 +50,7 @@ const visible = ref(true);
 const busy = ref(false);
 const stopped = ref(false);
 const accessToken = ref('');
+const validAccessToken = computed(() => isWeKnoraAccessToken(accessToken.value.trim()));
 const stage = ref<'preview' | 'execute' | 'done'>('preview');
 const executable = computed(() => rows.value.filter((row) => row.operation?.state === 'ready' && operationAction(row.operation) === 'execute'));
 const canSubmit = computed(() => stage.value === 'preview' ? rows.value.length > 0 : stage.value === 'execute' && executable.value.length > 0);
@@ -65,7 +67,7 @@ function rowState(row: BatchRow) {
 
 async function submit() {
     const token = accessToken.value.trim();
-    if (!token || busy.value || !canSubmit.value) return;
+    if (!isWeKnoraAccessToken(token) || busy.value || !canSubmit.value) return;
     accessToken.value = '';
     busy.value = true;
     stopped.value = false;

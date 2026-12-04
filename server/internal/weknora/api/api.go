@@ -59,6 +59,11 @@ func (a *API) ReqConfs() *req.Confs {
 		req.NewPost(langfuse, a.saveLangfuse).RequiredPermissionCode("weknora:langfuse:save").Log(req.NewLogSaveI(imsg.LogLangfuse)),
 		req.NewPost(langfuse+"/test", a.testLangfuse).RequiredPermissionCode("weknora:langfuse:test"),
 		req.NewPost(langfuse+"/evidence", a.evidence).RequiredPermissionCode("weknora:langfuse:save").Log(req.NewLogSaveI(imsg.LogLangfuse)),
+		req.NewPost(instance+"/registered-users/query", a.registeredUsers).RequiredPermissionCode("weknora:registered-user:base"),
+		req.NewGet(instance+"/spaces", a.spaces).RequiredPermissionCode("weknora:space:base"),
+		req.NewGet(instance+"/spaces/:tenantId/members", a.members).RequiredPermissionCode("weknora:space-member:base"),
+		req.NewGet(instance+"/spaces/:tenantId/owners", a.owners).RequiredPermissionCode("weknora:space-member:base"),
+		req.NewGet(instance+"/spaces/:tenantId/agents", a.agents).RequiredPermissionCode("weknora:space-agent:base"),
 		req.NewGet(users, a.users).RequiredPermissionCode("weknora:user:base"),
 		req.NewPost(users+"/prepare", a.prepare).RequiredPermissionCode("weknora:user:prepare").Log(req.NewLogSaveI(imsg.LogPrepare)),
 		req.NewPost(users+"/execute", func(rc *req.Ctx) { a.run(rc, false) }).RequiredPermissionCode("weknora:user:provision").Log(req.NewLogSaveI(imsg.LogProvision)),
@@ -268,4 +273,93 @@ func (a *API) operations(rc *req.Ctx) {
 	q := rc.BindQuery[query]()
 	v, err := a.Service.Operations(rc.MetaCtx, id(rc), q.PageNum, q.PageSize)
 	respond(rc, v, err)
+}
+
+func tenantID(rc *req.Ctx) uint64 {
+	n, err := strconv.ParseUint(rc.PathParam("tenantId"), 10, 64)
+	if err != nil || n == 0 {
+		checkError(rc, application.ErrInvalid)
+	}
+	return n
+}
+
+func directoryRespond[T any](rc *req.Ctx, value T, err error) {
+	if err != nil {
+		var status integration.StatusError
+		if errors.As(err, &status) {
+			code := int16(614)
+			msg := imsg.DirectoryFailure
+			switch string(status) {
+			case "auth_failed", "auth_header_missing":
+				code = 610
+				msg = imsg.DirectoryAuth
+			case "forbidden":
+				code = 611
+				msg = imsg.DirectoryForbidden
+			case "unsupported":
+				code = 612
+				msg = imsg.DirectoryUnsupported
+			case "response_too_large":
+				code = 613
+				msg = imsg.DirectoryTooLarge
+			}
+			biz.ErrIsNil(errorx.NewBizCode(code, i18n.TC(rc.MetaCtx, msg)))
+			return
+		}
+	}
+	respond(rc, value, err)
+}
+
+func (a *API) registeredUsers(rc *req.Ctx) {
+	f := bind[struct {
+		AccessToken string `json:"accessToken"`
+		Offset      int    `json:"offset"`
+		Limit       int    `json:"limit"`
+	}](rc)
+	rc.Header("Cache-Control", "no-store")
+	v, err := a.Service.RegisteredUsers(rc.MetaCtx, id(rc), f.AccessToken, f.Offset, f.Limit)
+	directoryRespond(rc, v, err)
+}
+
+func (a *API) spaces(rc *req.Ctx) {
+	q := rc.BindQuery[struct {
+		Keyword  string `form:"keyword"`
+		TenantID string `form:"tenantId"`
+		Page     int    `form:"page"`
+		PageSize int    `form:"pageSize"`
+	}]()
+	var tenant uint64
+	if q.TenantID != "" {
+		var err error
+		tenant, err = strconv.ParseUint(q.TenantID, 10, 64)
+		if err != nil || tenant == 0 {
+			checkError(rc, application.ErrInvalid)
+		}
+	}
+	rc.Header("Cache-Control", "no-store")
+	v, err := a.Service.Spaces(rc.MetaCtx, id(rc), q.Keyword, tenant, q.Page, q.PageSize)
+	directoryRespond(rc, v, err)
+}
+
+func (a *API) members(rc *req.Ctx) {
+	q := rc.BindQuery[struct {
+		Q        string `form:"q"`
+		Page     int    `form:"page"`
+		PageSize int    `form:"pageSize"`
+	}]()
+	rc.Header("Cache-Control", "no-store")
+	v, err := a.Service.Members(rc.MetaCtx, id(rc), tenantID(rc), q.Q, q.Page, q.PageSize)
+	directoryRespond(rc, v, err)
+}
+
+func (a *API) owners(rc *req.Ctx) {
+	rc.Header("Cache-Control", "no-store")
+	v, err := a.Service.Owners(rc.MetaCtx, id(rc), tenantID(rc))
+	directoryRespond(rc, v, err)
+}
+
+func (a *API) agents(rc *req.Ctx) {
+	rc.Header("Cache-Control", "no-store")
+	v, err := a.Service.Agents(rc.MetaCtx, id(rc), tenantID(rc))
+	directoryRespond(rc, v, err)
 }

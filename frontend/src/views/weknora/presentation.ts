@@ -52,3 +52,18 @@ export function formatTime(value?: string): string {
     if (Number.isNaN(date.getTime()) || date.getUTCFullYear() < 1970) return '—';
     return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Asia/Shanghai', hour12: false }).format(date);
 }
+
+// Format check only. Signature, expiry and administrator permissions are verified by WeKnora.
+export function isWeKnoraAccessToken(value: string): boolean {
+    if (value.length > 8192 || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(value)) return false;
+    try {
+        const decode = (part: string) => JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/')));
+        const [headerPart, payloadPart] = value.split('.');
+        const header = decode(headerPart);
+        const payload = decode(payloadPart);
+        return typeof header?.alg === 'string' && header.alg !== 'none' && header.alg !== '' &&
+            payload?.type === 'access' && typeof payload.user_id === 'string' && payload.user_id !== '';
+    } catch {
+        return false;
+    }
+}

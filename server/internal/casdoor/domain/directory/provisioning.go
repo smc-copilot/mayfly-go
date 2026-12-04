@@ -33,6 +33,7 @@ type ProvisioningOrganization struct {
 }
 
 type ProvisioningAccount struct {
+	IsAdmin       *bool   `json:"isAdmin"`
 	Owner         string  `json:"owner"`
 	Name          string  `json:"name"`
 	ID            string  `json:"id"`

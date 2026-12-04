@@ -19,7 +19,7 @@ describe('WeKnora batch provisioning', () => {
                 mocks: { $t: (key: string) => key },
                 stubs: {
                     ElDialog: { template: '<div><slot /><slot name="footer" /></div>' }, ElForm: slot, ElFormItem: slot,
-                    ElTable: true, ElTableColumn: true, ElAlert: { props: ['title'], template: '<div>{{ title }}</div>' },
+                    ElTable: true, ElTableColumn: true, ElTag: slot, ElAlert: { props: ['title'], template: '<div>{{ title }}</div>' },
                     ElButton: { template: '<button><slot /></button>' },
                     ElInput: { props: ['modelValue'], emits: ['update:modelValue'], template: '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />' },
                 },
@@ -27,17 +27,25 @@ describe('WeKnora batch provisioning', () => {
         });
         const findButton = (label: string) => wrapper.findAll('button').find((button) => button.text() === label)!;
         try {
-            await wrapper.get('input').setValue('preview-token');
+            await wrapper.get('input').setValue('初始化请求未返回结果。');
+            await findButton('weknora.batchPreview').trigger('click');
+            await flushPromises();
+            expect(mock.prepare).not.toHaveBeenCalled();
+            expect(wrapper.text()).toContain('weknora.invalidAccessToken');
+            const jwt = (subject: string) => [btoa(JSON.stringify({ alg: 'HS256' })), btoa(JSON.stringify({ type: 'access', user_id: subject })), 'test-signature'].map((value) => value.replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')).join('.');
+            const previewToken = jwt('preview');
+            const executionToken = jwt('execute');
+            await wrapper.get('input').setValue(previewToken);
             await findButton('weknora.batchPreview').trigger('click');
             await flushPromises();
             expect(mock.prepare.mock.calls.map(([body]) => body.userId)).toEqual(['1', '2', '3']);
             expect(mock.execute).not.toHaveBeenCalled();
             expect((wrapper.get('input').element as HTMLInputElement).value).toBe('');
 
-            await wrapper.get('input').setValue('execution-token');
+            await wrapper.get('input').setValue(executionToken);
             await findButton('weknora.batchExecute').trigger('click');
             await flushPromises();
-            expect(mock.execute).toHaveBeenCalledExactlyOnceWith({ id: '4', operationId: '1', accessToken: 'execution-token' });
+            expect(mock.execute).toHaveBeenCalledExactlyOnceWith({ id: '4', operationId: '1', accessToken: executionToken });
             expect(wrapper.text()).toContain('weknora.batchStopped');
             expect(wrapper.find('input').exists()).toBe(false);
         } finally {

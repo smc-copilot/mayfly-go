@@ -51,7 +51,7 @@ func (r provisioningReader) ProvisioningAccount(ctx context.Context, id string) 
 		return nil, err
 	}
 	return &directory.ProvisioningAccount{
-		Owner: user.Owner, Name: user.Name, ID: user.Id, UUID: user.UUID,
+		Owner: user.Owner, Name: user.Name, ID: user.Id, UUID: user.UUID, IsAdmin: user.IsAdmin,
 		Email: user.Email, EmailVerified: user.EmailVerified, Forbidden: user.IsForbidden,
 		Deleted: user.IsDeleted, IPWhitelist: user.IPWhitelist, Tag: user.Tag,
 	}, nil

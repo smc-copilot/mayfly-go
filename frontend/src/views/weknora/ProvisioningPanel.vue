@@ -72,21 +72,25 @@
             </el-descriptions>
             <el-alert v-if="operation?.state === 'ready'" type="info" :closable="false" class="mb-3" :title="$t('weknora.provisionImpact')" />
 
+            <el-descriptions v-if="selectedUser && !operation" :column="1" class="mb-3">
+                <el-descriptions-item :label="$t('common.email')">{{ selectedUser.email }}</el-descriptions-item>
+            </el-descriptions>
+            <p v-if="selectedUser && !operation" class="mb-3 text-xs text-[var(--el-text-color-secondary)]">{{ $t('weknora.sourceEmailHelp') }}</p>
             <el-form label-position="top" @submit.prevent>
                 <template v-if="selectedUser && !operation">
-                    <el-form-item :label="$t('common.email')"><span>{{ selectedUser.email }}</span></el-form-item>
                     <el-form-item :label="$t('weknora.targetUsername')" required><el-input v-model="username" maxlength="50" :disabled="busy" /></el-form-item>
                     <el-alert class="mb-3" type="info" :closable="false" :title="$t('weknora.personalPolicyHelp')" />
                 </template>
                 <el-form-item v-if="canSubmit" :label="$t('weknora.accessToken')" required>
                     <el-input v-model="accessToken" type="password" autocomplete="off" spellcheck="false" :disabled="busy" />
                     <p class="mt-1 text-xs leading-5 text-[var(--el-text-color-secondary)]">{{ $t('weknora.accessTokenHelp') }}</p>
+                    <p v-if="accessToken.trim() && !validAccessToken" role="alert" class="text-xs text-[var(--el-color-danger)]">{{ $t('weknora.invalidAccessToken') }}</p>
                 </el-form-item>
             </el-form>
             <el-alert v-if="failure" type="error" :closable="false" :title="$t(failure)" />
             <template #footer>
                 <el-button :disabled="busy" @click="dialog = false">{{ $t('common.close') }}</el-button>
-                <el-button v-if="canSubmit" type="primary" :loading="busy" :disabled="!accessToken.trim() || (!operation && !validUsername)" @click="submit">{{ $t(actionLabel) }}</el-button>
+                <el-button v-if="canSubmit" type="primary" :loading="busy" :disabled="!validAccessToken || (!operation && !validUsername)" @click="submit">{{ $t(actionLabel) }}</el-button>
             </template>
         </el-dialog>
     </div>
@@ -96,7 +100,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { weknoraApi, type InstanceView, type Operation, type SourceUser } from './api';
 import BatchProvisionDialog from './BatchProvisionDialog.vue';
-import { formatTime, operationAction, statusTag } from './presentation';
+import { formatTime, operationAction, statusTag, isWeKnoraAccessToken } from './presentation';
 
 const props = defineProps<{ instance: InstanceView; mode: 'users' | 'operations'; canPrepare: boolean; canProvision: boolean }>();
 const hasBinding = computed(() => Boolean(props.instance.casdoorServiceId && props.instance.casdoorOrganizationId && props.instance.casdoorApplicationId));
@@ -114,6 +118,7 @@ const dialog = ref(false);
 const selectedUser = ref<SourceUser>();
 const username = ref('');
 const accessToken = ref('');
+const validAccessToken = computed(() => isWeKnoraAccessToken(accessToken.value.trim()));
 const operation = ref<Operation>();
 const busy = ref(false);
 const failure = ref('');
@@ -221,18 +226,17 @@ async function submit() {
     const token = accessToken.value.trim();
     const current = operation.value;
     const user = selectedUser.value;
-    if (!canSubmit.value || busy.value || !token || (!current && (!user || !validUsername.value))) return;
+    if (!canSubmit.value || busy.value || !isWeKnoraAccessToken(token) || (!current && (!user || !validUsername.value))) return;
     accessToken.value = '';
     failure.value = '';
     busy.value = true;
     try {
         const common = { id: props.instance.id, accessToken: token };
-        if (current) {
-            const api = operationAction(current) === 'execute' ? weknoraApi.execute : weknoraApi.reconcile;
-            operation.value = await api.request({ ...common, operationId: current.id });
-        } else if (user) {
-            operation.value = await weknoraApi.prepare.request({ ...common, userId: user.id, username: username.value.trim() });
-        }
+        const result = current
+            ? await (operationAction(current) === 'execute' ? weknoraApi.execute : weknoraApi.reconcile).request({ ...common, operationId: current.id })
+            : await weknoraApi.prepare.request({ ...common, userId: user!.id, username: username.value.trim() });
+        if (!result?.id || !result.state) throw new Error();
+        operation.value = result;
         if (props.mode === 'operations') await load();
     } catch {
         failure.value = 'weknora.provisionRequestFailed';

@@ -83,3 +83,34 @@ func TestWeKnoraObservabilityMigrationGrantsTheRouteOnly(t *testing.T) {
 	require.NoError(t, db.Table("t_sys_resource").Where("code = ?", "weknora:audit:base").Count(&count).Error)
 	require.EqualValues(t, 1, count)
 }
+
+func TestWeKnoraDirectoryResourceUpgrade(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	raw, err := db.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, raw.Close()) })
+	require.NoError(t, db.AutoMigrate(&sysentity.Resource{}))
+	var previous, step *gormigrate.Migration
+	for _, m := range v1123() {
+		if m.ID == "v1.12.3-weknora-resources" {
+			previous = m
+		}
+		if m.ID == "v1.12.3-weknora-directory-resources" {
+			step = m
+		}
+	}
+	require.NotNil(t, previous)
+	require.NotNil(t, step)
+	require.NoError(t, gormigrate.New(db, gormigrate.DefaultOptions, []*gormigrate.Migration{previous}).Migrate())
+	upgrade := gormigrate.New(db, gormigrate.DefaultOptions, []*gormigrate.Migration{previous, step})
+	for range 2 {
+		require.NoError(t, upgrade.Migrate())
+		require.NoError(t, step.Migrate(db))
+	}
+	for _, code := range []string{"weknora:registered-user:base", "weknora:space:base", "weknora:space-member:base", "weknora:space-agent:base"} {
+		var count int64
+		require.NoError(t, db.Table("t_sys_resource").Where("code = ? AND pid = ? AND is_deleted = 0", code, 1750040002).Count(&count).Error)
+		require.EqualValues(t, 1, count, code)
+	}
+}
